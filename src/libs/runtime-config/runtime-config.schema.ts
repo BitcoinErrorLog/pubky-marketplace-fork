@@ -401,16 +401,21 @@ export const LOCKS_PAYKIT_REQUIRED_CONFIG_KEYS = ['marketplaceUrl', 'locksUrl', 
  * service, which itself fails closed at startup on partial `LOCKS_*` configuration and
  * refuses `payment.register_locks` when verification is not enabled.
  */
+function isSingleSellerStore(config: { storeSeller?: string; storeMode?: StoreMode }): boolean {
+  return config.storeSeller !== undefined || config.storeMode === 'single_seller';
+}
+
 function validateLocksPaykitEnvInput(
   input: Partial<Record<(typeof LOCKS_PAYKIT_REQUIRED_CONFIG_KEYS)[number], unknown>> & {
     commerceAdapterMode?: CommerceAdapterMode;
     storeSeller?: string;
+    storeMode?: StoreMode;
   },
   ctx: z.RefinementCtx,
 ): void {
   if (input.commerceAdapterMode !== 'locks-paykit') return;
   for (const key of LOCKS_PAYKIT_REQUIRED_CONFIG_KEYS) {
-    if (key === 'locksUrl' && input.storeSeller !== undefined) continue;
+    if (key === 'locksUrl' && isSingleSellerStore(input)) continue;
     const value = input[key];
     if (typeof value !== 'string' || value.trim() === '') {
       ctx.addIssue({
@@ -891,7 +896,13 @@ const runtimeConfigObjectSchema = networkConfigValueSchema.extend({
   playStoreUrl: urlValue.default(APP_RUNTIME_DEFAULTS.playStoreUrl),
 });
 
-type IndexUrlFields = { storeSeller?: string; nexusUrl?: string; cdnUrl?: string; marketplaceNexusUrl?: string };
+type IndexUrlFields = {
+  storeSeller?: string;
+  storeMode?: StoreMode;
+  nexusUrl?: string;
+  cdnUrl?: string;
+  marketplaceNexusUrl?: string;
+};
 
 const INDEX_URL_KEYS = ['nexusUrl', 'cdnUrl', 'marketplaceNexusUrl'] as const;
 
@@ -899,13 +910,13 @@ type WithoutIndexUrls<T> = Omit<T, (typeof INDEX_URL_KEYS)[number]> &
   Partial<Pick<T, Extract<keyof T, (typeof INDEX_URL_KEYS)[number]>>>;
 
 function requireIndexUrlsOutsideStore(config: IndexUrlFields, ctx: z.RefinementCtx): void {
-  if (config.storeSeller !== undefined) return;
+  if (isSingleSellerStore(config)) return;
   for (const key of ['nexusUrl', 'cdnUrl'] as const) {
     if (config[key] !== undefined) continue;
     ctx.addIssue({
       code: 'custom',
       path: [key],
-      message: `${PUBKY_RUNTIME_ENV_NAMES[key]} is required unless ${PUBKY_RUNTIME_ENV_NAMES.storeSeller} (store mode) is set.`,
+      message: `${PUBKY_RUNTIME_ENV_NAMES[key]} is required unless ${PUBKY_RUNTIME_ENV_NAMES.storeSeller} or ${PUBKY_RUNTIME_ENV_NAMES.storeMode}=single_seller (store mode) is set.`,
     });
   }
 }
@@ -915,7 +926,7 @@ function requireIndexUrlsOutsideStore(config: IndexUrlFields, ctx: z.RefinementC
  * index URLs even when they are set: no Nexus or CDN URL can be built from a store's config.
  */
 function dropIndexUrlsInStore<T extends IndexUrlFields>(config: T): WithoutIndexUrls<T> {
-  if (config.storeSeller === undefined) return config;
+  if (!isSingleSellerStore(config)) return config;
   const stripped: WithoutIndexUrls<T> = { ...config };
   for (const key of INDEX_URL_KEYS) delete stripped[key];
   return stripped;
@@ -925,15 +936,17 @@ function dropIndexUrlsInStore<T extends IndexUrlFields>(config: T): WithoutIndex
  * A store sells Locks items only through its own Lock Server, so it gets no Lock Server URL by
  * default; the full Market keeps the local development default.
  */
-function defaultLocksUrlOutsideStore<T extends { storeSeller?: string; locksUrl?: string }>(config: T): T {
-  if (config.storeSeller !== undefined || config.locksUrl !== undefined) return config;
+function defaultLocksUrlOutsideStore<T extends { storeSeller?: string; storeMode?: StoreMode; locksUrl?: string }>(
+  config: T,
+): T {
+  if (isSingleSellerStore(config) || config.locksUrl !== undefined) return config;
   return { ...config, locksUrl: APP_RUNTIME_DEFAULTS.locksUrl };
 }
 
 /**
  * Parsed runtime config (required network tier + optional/defaulted public tiers).
  * Validates `window.__PUBKY_CONFIG__`. The Nexus and CDN URLs are required for the full Market;
- * a store (`storeSeller` set) never holds them, nor the marketplace Nexus URL.
+ * a store (`storeSeller` set or `storeMode=single_seller`) never holds them, nor the marketplace Nexus URL.
  */
 export const runtimeConfigValueSchema = runtimeConfigObjectSchema
   .superRefine(requireIndexUrlsOutsideStore)

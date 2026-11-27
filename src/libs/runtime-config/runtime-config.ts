@@ -267,7 +267,8 @@ export const getMarketplaceGrantPollMilliseconds = (): number => getRuntimeConfi
 /** A store offers Passport only when it names one: without `PUBKY_RUNTIME_PASSPORT_URL` it would be Synonym's. */
 export const getPassportSignInEnabled = (): boolean => {
   const config = getRuntimeConfig();
-  return config.passportSignIn && (config.storeSeller === undefined || config.passportUrl !== undefined);
+  const isSingleSeller = config.storeSeller !== undefined || config.storeMode === 'single_seller';
+  return config.passportSignIn && (!isSingleSeller || config.passportUrl !== undefined);
 };
 export const getUsdtPaymentsEnabled = (): boolean => getRuntimeConfig().usdtPaymentsEnabled;
 export const getStoreSyncEnabled = (): boolean => getRuntimeConfig().storeSyncEnabled;

@@ -1,12 +1,25 @@
+import type { StoreState } from '@/config/store-mode';
 import { aggregateSuffix, parseListingAggregateId, sellerOfDropAggregateId } from '@/libs/commerce/listing-aggregate';
 
 /**
  * A store (store mode) shows a buyer only what they have with the store seller. The same account's
  * watchlist, cart and service rows may hold other sellers' items, for example from the hosted Market,
- * so every list a store shows is cut to the store seller here. `storeSeller` is `null` outside store
- * mode, where every row is kept. For the store seller signed in, the rows kept are those of their own
- * shop: what they sell, not what they buy elsewhere.
+ * so every list a store shows is cut to the store seller here. Outside store mode (`off` / `null`)
+ * every row is kept; an unclaimed or unavailable claim-mode store fails closed and keeps no rows.
+ * For the store seller signed in, the rows kept are those of their own shop: what they sell, not
+ * what they buy elsewhere.
  */
+
+type StoreScopeTarget = StoreState | string | null;
+
+function resolveStoreScopeSeller(
+  target: StoreScopeTarget,
+): { scoped: false } | { scoped: true; seller: string | null } {
+  if (target === null) return { scoped: false };
+  if (typeof target === 'string') return { scoped: true, seller: target };
+  if (target.kind === 'off') return { scoped: false };
+  return { scoped: true, seller: target.kind === 'claimed' ? target.seller : null };
+}
 
 /** The seller of a composite `seller:listingId` listing id, or `null` when it has no seller part. */
 export function sellerOfListingCompositeId(listingCompositeId: string): string | null {
@@ -15,15 +28,25 @@ export function sellerOfListingCompositeId(listingCompositeId: string): string |
 }
 
 /** Local rows keyed by a composite listing id (cart items, favorites, watch snapshots and alerts). */
-export function scopeListingRowsToStore<T extends { listing_id: string }>(rows: T[], storeSeller: string | null): T[] {
-  if (storeSeller === null) return rows;
-  return rows.filter((row) => sellerOfListingCompositeId(row.listing_id) === storeSeller);
+export function scopeListingRowsToStore<T extends { listing_id: string }>(
+  rows: T[],
+  storeTarget: StoreScopeTarget,
+): T[] {
+  const scope = resolveStoreScopeSeller(storeTarget);
+  if (!scope.scoped) return rows;
+  if (scope.seller === null) return [];
+  return rows.filter((row) => sellerOfListingCompositeId(row.listing_id) === scope.seller);
 }
 
 /** Service rows that name their seller (orders, offers). */
-export function scopeSellerRowsToStore<T extends { sellerPubky: string }>(rows: T[], storeSeller: string | null): T[] {
-  if (storeSeller === null) return rows;
-  return rows.filter((row) => row.sellerPubky === storeSeller);
+export function scopeSellerRowsToStore<T extends { sellerPubky: string }>(
+  rows: T[],
+  storeTarget: StoreScopeTarget,
+): T[] {
+  const scope = resolveStoreScopeSeller(storeTarget);
+  if (!scope.scoped) return rows;
+  if (scope.seller === null) return [];
+  return rows.filter((row) => row.sellerPubky === scope.seller);
 }
 
 /** A notification row; one this build does not recognize carries no subject or parties. */

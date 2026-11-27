@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagKind } from '@/application/tag/tag.types';
 import * as commerceConfig from '@/config/commerce';
 import { NEXUS_LISTINGS_PER_PAGE } from '@/config/nexus';
+import { setStoreStateForTests } from '@/config/store-mode';
 import type { CommerceListingRecord } from '@/libs/commerce/marketplace-records';
 import { ClientErrorCode, ServerErrorCode } from '@/libs/error/error.codes';
 import { Err } from '@/libs/error/error.factories';
@@ -78,6 +79,7 @@ describe('CommerceApplication store catalog', () => {
   afterEach(() => {
     for (const spy of index) expect(spy).not.toHaveBeenCalled();
     vi.restoreAllMocks();
+    setStoreStateForTests(undefined);
     setStoreSeller(undefined);
   });
 
@@ -343,5 +345,20 @@ describe('CommerceApplication store catalog', () => {
     await expect(CommerceApplication.fetchListingReviews(SELLER, 'boots_01')).resolves.toEqual({
       status: 'unavailable',
     });
+  });
+
+  it('does not read Nexus when claim mode is unclaimed or unavailable', async () => {
+    setStoreSeller(undefined);
+    const listPage = vi.spyOn(CommerceHomeserverService, 'listPage');
+
+    for (const state of [
+      { kind: 'unclaimed', claimMode: true } as const,
+      { kind: 'unavailable', claimMode: true } as const,
+    ]) {
+      setStoreStateForTests(state);
+      await CommerceApplication.fetchCatalogListings();
+    }
+
+    expect(listPage).not.toHaveBeenCalled();
   });
 });

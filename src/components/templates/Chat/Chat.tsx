@@ -9,7 +9,7 @@ import { Link } from '@/atoms/Link/Link';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
 import { getCommerceAdapterMode } from '@/config/commerce';
-import { getStoreSeller } from '@/config/store-mode';
+import { getStoreSeller, isStoreMode } from '@/config/store-mode';
 import { useChatConversations } from '@/hooks/useChatConversations/useChatConversations';
 import { useChatIdentity } from '@/hooks/useChatIdentity/useChatIdentity';
 import { useIsEmbedded } from '@/hooks/useIsEmbedded/useIsEmbedded';
@@ -95,7 +95,7 @@ export function Chat() {
                     className="mt-2 rounded-full"
                     dataTestId="chat-inbox-message-seller"
                   />
-                ) : commerceAvailable && storeSeller === null ? (
+                ) : commerceAvailable && !isStoreMode() ? (
                   <Button asChild variant="secondary" className="mt-2 rounded-full">
                     <Link href={APP_ROUTES.MARKETPLACE} overrideDefaults>
                       Browse market

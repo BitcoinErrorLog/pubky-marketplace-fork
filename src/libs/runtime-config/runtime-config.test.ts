@@ -362,6 +362,18 @@ describe('runtime-config resolver', () => {
       expect(getPassportSignInEnabled()).toBe(false);
     });
 
+    it('offers Passport in claim mode only when the store names its Passport', () => {
+      vi.stubEnv('NEXT_PUBLIC_SOCIAL_HOST', '');
+      vi.stubEnv(PUBKY_RUNTIME_ENV_NAMES.storeMode, 'single_seller');
+      vi.stubEnv(PUBKY_RUNTIME_ENV_NAMES.marketplaceGrantSessionEnabled, 'true');
+      vi.stubEnv(PUBKY_RUNTIME_ENV_NAMES.marketplaceUrl, 'https://marketplace.example.com');
+      expect(getPassportSignInEnabled()).toBe(false);
+
+      resetRuntimeConfigForTests();
+      vi.stubEnv(PUBKY_RUNTIME_ENV_NAMES.passportUrl, 'https://passport.example.com');
+      expect(getPassportSignInEnabled()).toBe(true);
+    });
+
     it('keeps USDT payments off by default and takes the PUBKY_RUNTIME_USDT_PAYMENTS_ENABLED switch', () => {
       expect(PUBKY_RUNTIME_ENV_NAMES.usdtPaymentsEnabled).toBe('PUBKY_RUNTIME_USDT_PAYMENTS_ENABLED');
       expect(getUsdtPaymentsEnabled()).toBe(false);

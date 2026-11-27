@@ -2,11 +2,13 @@
 import { randomUUID } from 'node:crypto';
 import { Keypair } from '@synonymdev/pubky';
 import { describe, expect, it, vi } from 'vitest';
-import { getPkarrRelays } from '@/libs/runtime-config/runtime-config';
-import { setStoreSeller } from '@/test-utils/store-mode';
+import { getPkarrRelays, resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
+import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
+import { setStoreMode, setStoreSeller } from '@/test-utils/store-mode';
 import type { CliGrantConfig } from './config';
 import { encodeBase64Url, sha256Bytes } from './crypto';
 import {
+  acceptsUserHomeserver,
   assertProofMatches,
   expectedProofDocument,
   fetchHomeserverProofDocument,
@@ -384,5 +386,37 @@ describe('store-mode homeserver-session proof fetch', () => {
     ).rejects.toBeInstanceOf(HomeserverFetchDenied);
     expect(resolveHomeserverHttpsOrigin).not.toHaveBeenCalled();
     expect(fetchProof).not.toHaveBeenCalled();
+  });
+
+  it('enables user homeservers for both pinned stores and seller-less claim mode', () => {
+    const previousGrantSession = process.env[PUBKY_RUNTIME_ENV_NAMES.marketplaceGrantSessionEnabled];
+    const previousMarketplaceUrl = process.env[PUBKY_RUNTIME_ENV_NAMES.marketplaceUrl];
+    const previousSocialHost = process.env.NEXT_PUBLIC_SOCIAL_HOST;
+    try {
+      delete process.env.NEXT_PUBLIC_SOCIAL_HOST;
+      setStoreSeller(undefined);
+      setStoreMode(undefined);
+      expect(acceptsUserHomeserver()).toBe(false);
+
+      setStoreSeller('ybndrfg8ejkmcpqxot1uwisza345h769ybndrfg8ejkmcpqxot1u');
+      expect(acceptsUserHomeserver()).toBe(true);
+
+      setStoreSeller(undefined);
+      process.env[PUBKY_RUNTIME_ENV_NAMES.marketplaceGrantSessionEnabled] = 'true';
+      process.env[PUBKY_RUNTIME_ENV_NAMES.marketplaceUrl] = 'https://marketplace.store.example';
+      setStoreMode('single_seller');
+      expect(acceptsUserHomeserver()).toBe(true);
+    } finally {
+      if (previousGrantSession === undefined)
+        delete process.env[PUBKY_RUNTIME_ENV_NAMES.marketplaceGrantSessionEnabled];
+      else process.env[PUBKY_RUNTIME_ENV_NAMES.marketplaceGrantSessionEnabled] = previousGrantSession;
+      if (previousMarketplaceUrl === undefined) delete process.env[PUBKY_RUNTIME_ENV_NAMES.marketplaceUrl];
+      else process.env[PUBKY_RUNTIME_ENV_NAMES.marketplaceUrl] = previousMarketplaceUrl;
+      if (previousSocialHost === undefined) delete process.env.NEXT_PUBLIC_SOCIAL_HOST;
+      else process.env.NEXT_PUBLIC_SOCIAL_HOST = previousSocialHost;
+      setStoreSeller(undefined);
+      setStoreMode(undefined);
+      resetRuntimeConfigForTests();
+    }
   });
 });

@@ -3627,10 +3627,10 @@ export class CommerceApplication {
    * seller's pubky until the shop record is reachable).
    */
   static async fetchCatalogListings(filters: CommerceCatalogStreamFilters = {}): Promise<void> {
-    const storeSeller = getStoreSeller();
-    if (storeSeller !== null) {
-      // A store's catalog is its seller's; the grid applies the filters locally.
-      if (filters.sellerId === undefined || filters.sellerId === storeSeller) {
+    if (isStoreMode()) {
+      const storeSeller = getStoreSeller();
+      // A store's catalog is its seller's; unclaimed or unavailable claim-mode stores never read Nexus.
+      if (storeSeller !== null && (filters.sellerId === undefined || filters.sellerId === storeSeller)) {
         await this.fetchSellerCatalogListings(storeSeller);
       }
       return;

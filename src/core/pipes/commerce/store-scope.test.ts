@@ -31,6 +31,17 @@ describe('scopeListingRowsToStore', () => {
 
   it('keeps every row outside store mode', () => {
     expect(scopeListingRowsToStore(rows, null)).toBe(rows);
+    expect(scopeListingRowsToStore(rows, { kind: 'off' })).toBe(rows);
+  });
+
+  it('fails closed when claim mode is unclaimed or unavailable, and filters once claimed', () => {
+    expect(scopeListingRowsToStore(rows, { kind: 'unclaimed', claimMode: true })).toEqual([]);
+    expect(scopeListingRowsToStore(rows, { kind: 'unavailable', claimMode: true })).toEqual([]);
+    expect(
+      scopeListingRowsToStore(rows, { kind: 'claimed', seller: STORE_SELLER, source: 'claim', claimMode: true }).map(
+        (row) => row.id,
+      ),
+    ).toEqual(['a']);
   });
 });
 
@@ -46,6 +57,17 @@ describe('scopeSellerRowsToStore', () => {
 
   it('keeps every row outside store mode', () => {
     expect(scopeSellerRowsToStore(rows, null)).toBe(rows);
+    expect(scopeSellerRowsToStore(rows, { kind: 'off' })).toBe(rows);
+  });
+
+  it('fails closed when claim mode is unclaimed or unavailable, and filters once claimed', () => {
+    expect(scopeSellerRowsToStore(rows, { kind: 'unclaimed', claimMode: true })).toEqual([]);
+    expect(scopeSellerRowsToStore(rows, { kind: 'unavailable', claimMode: true })).toEqual([]);
+    expect(
+      scopeSellerRowsToStore(rows, { kind: 'claimed', seller: STORE_SELLER, source: 'claim', claimMode: true }).map(
+        (row) => row.id,
+      ),
+    ).toEqual(['a']);
   });
 });
 

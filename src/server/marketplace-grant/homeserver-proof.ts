@@ -3,7 +3,13 @@ import { Agent, fetch as undiciFetch } from 'undici';
 import { z } from 'zod';
 import { importImageSafeLookup } from '@/core/services/nextjs/import-image/import-image';
 import { readBodyWithin } from '@/libs/media/image-bytes';
-import { getHomeserver, getHomeserverUrl, getPkarrRelays, getStoreSeller } from '@/libs/runtime-config/runtime-config';
+import {
+  getHomeserver,
+  getHomeserverUrl,
+  getPkarrRelays,
+  getStoreMode,
+  getStoreSeller,
+} from '@/libs/runtime-config/runtime-config';
 import type { CliGrantConfig } from './config';
 import { canonicalJson, encodeBase64Url, sha256Bytes } from './crypto';
 import { resolveHomeserverHttpsOrigin } from './homeserver-endpoint';
@@ -107,6 +113,11 @@ export async function fetchPinned(url: URL, init: RequestInit): Promise<Response
   })) as unknown as Response;
 }
 
+/** Whether this deployment accepts proofs from any homeserver named by the user's Pkarr record. */
+export function acceptsUserHomeserver(): boolean {
+  return getStoreSeller() !== undefined || getStoreMode() === 'single_seller';
+}
+
 const defaultDeps: HomeserverProofDeps = {
   async resolveHomeserverZ32(pubky, timeoutMs) {
     const user = PublicKey.from(pubky);
@@ -116,7 +127,7 @@ const defaultDeps: HomeserverProofDeps = {
   },
   homeserverHttpsOrigin: () => getHomeserverUrl(),
   configuredHomeserverZ32: () => getHomeserver(),
-  acceptsUserHomeserver: () => getStoreSeller() !== undefined,
+  acceptsUserHomeserver,
   resolveHomeserverHttpsOrigin: (homeserverZ32, timeoutMs) =>
     resolveHomeserverHttpsOrigin(homeserverZ32, {
       relays: getPkarrRelays(),

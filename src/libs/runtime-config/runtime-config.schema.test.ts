@@ -795,6 +795,30 @@ describe('index URLs and store mode', () => {
     expect('nexusUrl' in parsed || 'cdnUrl' in parsed || 'marketplaceNexusUrl' in parsed).toBe(false);
   });
 
+  it('accepts claim mode with no index URL set and drops index URLs in strict, lenient and value parses', () => {
+    const claimBase = {
+      storeMode: 'single_seller',
+      marketplaceGrantSessionEnabled: 'true',
+      marketplaceUrl: 'https://marketplace.store.example',
+    };
+    const indexUrls = { marketplaceNexusUrl: 'https://marketplace-nexus.example.com' };
+    const strictMinimal = runtimeEnvInputSchema.parse({ ...WITHOUT_INDEX, ...claimBase });
+    const strictWithIndex = runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, ...indexUrls, ...claimBase });
+    const lenient = runtimeEnvInputSchemaWithDefaults.parse({ ...indexUrls, ...claimBase });
+    const injected = runtimeConfigValueSchema.parse({
+      ...runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, ...indexUrls }),
+      storeMode: 'single_seller',
+    });
+    for (const config of [strictMinimal, strictWithIndex, lenient, injected]) {
+      expect(config.storeMode).toBe('single_seller');
+      expect(config.storeSeller).toBeUndefined();
+      expect(config).not.toHaveProperty('nexusUrl');
+      expect(config).not.toHaveProperty('cdnUrl');
+      expect(config).not.toHaveProperty('marketplaceNexusUrl');
+      expect(JSON.stringify(config)).not.toMatch(/nexus\.example\.com|marketplace-nexus|nexus\.staging\.pubky\.app/);
+    }
+  });
+
   it('ignores the index URLs a store sets, in the strict, lenient and value parses', () => {
     const indexUrls = { marketplaceNexusUrl: 'https://marketplace-nexus.example.com' };
     const strict = runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, ...indexUrls, storeSeller: STORE_SELLER });
@@ -864,6 +888,33 @@ describe('Lock Server URL and store mode', () => {
     expect(parsed.locksUrl).toBeUndefined();
   });
 
+  it('lets a seller-less claim-mode store boot in locks-paykit mode with no index URLs and no Lock Server', () => {
+    const { nexusUrl: _nexusUrl, cdnUrl: _cdnUrl, ...withoutIndex } = VALID_ENV_INPUT;
+    const claimPaymentRails = {
+      ...PAYMENT_RAILS,
+      storeMode: 'single_seller',
+      marketplaceGrantSessionEnabled: 'true',
+      paykitServerApi: 'upstream',
+      paykitSetupCreatorParam: 'false',
+    };
+    const strict = runtimeEnvInputSchema.parse({ ...withoutIndex, ...claimPaymentRails });
+    const lenient = runtimeEnvInputSchemaWithDefaults.parse(claimPaymentRails);
+    const injected = runtimeConfigValueSchema.parse({
+      ...NETWORK_RUNTIME_DEFAULTS,
+      storeMode: 'single_seller',
+      commerceAdapterMode: 'locks-paykit',
+    });
+    for (const config of [strict, lenient, injected]) {
+      expect(config.storeMode).toBe('single_seller');
+      expect(config.storeSeller).toBeUndefined();
+      expect(config.commerceAdapterMode).toBe('locks-paykit');
+      expect(config.locksUrl).toBeUndefined();
+      expect(config).not.toHaveProperty('nexusUrl');
+      expect(config).not.toHaveProperty('cdnUrl');
+      expect(config).not.toHaveProperty('marketplaceNexusUrl');
+    }
+  });
+
   it('still requires the Lock Server for locks-paykit mode outside a store, and the other rails in a store', () => {
     expect(() => runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, ...PAYMENT_RAILS })).toThrow(
       /PUBKY_RUNTIME_LOCKS_URL/,
@@ -871,6 +922,14 @@ describe('Lock Server URL and store mode', () => {
     const { paykitSetupUrl: _omitted, ...withoutPaykit } = PAYMENT_RAILS;
     expect(() =>
       runtimeEnvInputSchema.parse({ ...VALID_ENV_INPUT, ...withoutPaykit, storeSeller: STORE_SELLER }),
+    ).toThrow(/PUBKY_RUNTIME_PAYKIT_SETUP_URL/);
+    expect(() =>
+      runtimeEnvInputSchema.parse({
+        ...VALID_ENV_INPUT,
+        ...withoutPaykit,
+        storeMode: 'single_seller',
+        marketplaceGrantSessionEnabled: 'true',
+      }),
     ).toThrow(/PUBKY_RUNTIME_PAYKIT_SETUP_URL/);
   });
 });

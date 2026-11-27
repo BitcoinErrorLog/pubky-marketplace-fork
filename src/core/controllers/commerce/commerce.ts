@@ -30,7 +30,7 @@ import {
   isTransactionalCommerceMode,
 } from '@/config/commerce';
 import { IMAGE_MAX_UPLOAD_SIZE } from '@/config/images';
-import { getStoreSeller, getStoreState } from '@/config/store-mode';
+import { getStoreState } from '@/config/store-mode';
 import { captureAuthScope } from '@/controllers/auth/auth-scope';
 import { captureTagViewer } from '@/controllers/commerce/tag-viewer';
 import { StoreSellerGate } from '@/controllers/store-seller-gate/store-seller-gate';
@@ -1438,7 +1438,7 @@ export class CommerceController {
     const viewerPubky = this.getCurrentUserPubky();
     const offers = await CommerceApplication.getMarketplaceOffers(viewerPubky);
     const allowed = sellsHere ? offers : withoutSalesOutsideStoreSeller(offers, viewerPubky, getStoreState());
-    return scopeSellerRowsToStore(allowed, getStoreSeller());
+    return scopeSellerRowsToStore(allowed, getStoreState());
   }
 
   static async getMarketplaceNotifications() {
@@ -1609,7 +1609,7 @@ export class CommerceController {
     const allowed = sellsHere
       ? result.orders
       : withoutSalesOutsideStoreSeller(result.orders, viewerPubky, getStoreState());
-    const orders = scopeSellerRowsToStore(allowed, getStoreSeller());
+    const orders = scopeSellerRowsToStore(allowed, getStoreState());
     this.noteOrderListings(orders);
     // A malformed row has no verified seller, so a buyer-only view cannot identify its side.
     return { orders, parseErrors: sellsHere ? result.parseErrors : [] };
@@ -1620,7 +1620,7 @@ export class CommerceController {
     const viewerPubky = this.getCurrentUserPubky();
     const read = await CommerceApplication.getMarketplaceOrders(viewerPubky);
     const allowed = sellsHere ? read : withoutSalesOutsideStoreSeller(read, viewerPubky, getStoreState());
-    const orders = scopeSellerRowsToStore(allowed, getStoreSeller());
+    const orders = scopeSellerRowsToStore(allowed, getStoreState());
     this.noteOrderListings(orders);
     return orders;
   }
@@ -2215,10 +2215,7 @@ export class CommerceController {
   }
 
   static async getCartItems() {
-    return scopeListingRowsToStore(
-      await CommerceApplication.getCartItems(this.getCurrentUserPubky()),
-      getStoreSeller(),
-    );
+    return scopeListingRowsToStore(await CommerceApplication.getCartItems(this.getCurrentUserPubky()), getStoreState());
   }
 
   static async commitUpsertCartItem(listingCompositeId: unknown, variantId: unknown, quantity: unknown): Promise<void> {
@@ -2327,10 +2324,7 @@ export class CommerceController {
   }
 
   static async getFavorites() {
-    return scopeListingRowsToStore(
-      await CommerceApplication.getFavorites(this.getCurrentUserPubky()),
-      getStoreSeller(),
-    );
+    return scopeListingRowsToStore(await CommerceApplication.getFavorites(this.getCurrentUserPubky()), getStoreState());
   }
 
   static async commitCreateFavorite(listingCompositeId: unknown): Promise<void> {
@@ -2403,7 +2397,7 @@ export class CommerceController {
     if (!useAuthStore.getState().currentUserPubky) return [];
     return scopeListingRowsToStore(
       await CommerceApplication.getWatchAlerts(this.getCurrentUserPubky()),
-      getStoreSeller(),
+      getStoreState(),
     );
   }
 
@@ -2411,7 +2405,7 @@ export class CommerceController {
     if (!useAuthStore.getState().currentUserPubky) return [];
     return scopeListingRowsToStore(
       await CommerceApplication.getWatchSnapshots(this.getCurrentUserPubky()),
-      getStoreSeller(),
+      getStoreState(),
     );
   }
 
