@@ -28,7 +28,7 @@ import {
 import { Typography } from '@/atoms/Typography/Typography';
 import { getCommerceAdapterMode } from '@/config/commerce';
 import { getSocialHostUrl, usesSocialHostNavigation } from '@/config/social';
-import { FileController } from '@/controllers/file/file';
+import { useAvatarUrl } from '@/hooks/useAvatarUrl/useAvatarUrl';
 import { useChatUnread } from '@/hooks/useChatUnread/useChatUnread';
 import { useCurrentUserProfile } from '@/hooks/useCurrentUserProfile/useCurrentUserProfile';
 import { useIsEmbedded } from '@/hooks/useIsEmbedded/useIsEmbedded';
@@ -78,10 +78,7 @@ export function MobileFooter({ className }: MobileFooterProps) {
   const isEmbedded = useIsEmbedded();
 
   // Get avatar URL and fallback initial - same logic as desktop header
-  const avatarUrl =
-    currentUserPubky && userDetails?.image
-      ? FileController.getAvatarUrl(currentUserPubky, userDetails.indexed_at)
-      : undefined;
+  const avatarUrl = useAvatarUrl(currentUserPubky ? userDetails : null, userDetails?.indexed_at);
   const avatarName = userDetails?.name || 'U';
   // Marketplace stays out of primary navigation until the commerce adapter is
   // explicitly configured; production defaults to 'unavailable' (ADR 0019).

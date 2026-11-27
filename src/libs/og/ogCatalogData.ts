@@ -1,4 +1,5 @@
-import { NEXUS_LISTINGS_PER_PAGE } from '@/config/nexus';
+import { getMarketplaceNexusUrl, NEXUS_LISTINGS_PER_PAGE } from '@/config/nexus';
+import { isStoreMode } from '@/config/store-mode';
 import {
   catalogItemFromCatalogEntry,
   type MarketplaceCatalogItem,
@@ -6,7 +7,7 @@ import {
 import type { CommerceShopRecord } from '@/libs/commerce/marketplace-records';
 import { NEXUS_STREAM_LISTINGS_ROUTE } from '@/libs/commerce/nexus-routes';
 import { Logger } from '@/libs/logger/logger';
-import { getCommerceAdapterMode, getMarketplaceNexusUrl } from '@/libs/runtime-config/runtime-config';
+import { getCommerceAdapterMode } from '@/libs/runtime-config/runtime-config';
 import { CommerceRecordNormalizer } from '@/pipes/commerce/commerce.normalizer';
 import { fetchShopForMetadata, OG_COMMERCE_REVALIDATE } from './ogCommerceData';
 
@@ -23,10 +24,11 @@ export interface MarketplaceCatalogSsrPayload {
  * public index projections and public `shop.json` records, cached with the
  * listing/shop OG revalidate window.
  *
- * Sandbox deployments never query Nexus (seeded local catalogs only).
+ * Sandbox deployments never query Nexus (seeded local catalogs only), and
+ * neither does a store, which opens its seller's shop instead of the catalog.
  */
 export async function fetchMarketplaceCatalogForSsr(): Promise<MarketplaceCatalogSsrPayload> {
-  if (getCommerceAdapterMode() === 'sandbox') return { listings: [], shops: [] };
+  if (getCommerceAdapterMode() === 'sandbox' || isStoreMode()) return { listings: [], shops: [] };
 
   const query = new URLSearchParams({
     state: 'active',

@@ -1,8 +1,12 @@
-import { Pubky, PublicKey } from '@synonymdev/pubky';
+import { Client, Pubky, PublicKey } from '@synonymdev/pubky';
+import { Agent, fetch as undiciFetch } from 'undici';
 import { z } from 'zod';
-import { getHomeserver, getHomeserverUrl } from '@/libs/runtime-config/runtime-config';
+import { importImageSafeLookup } from '@/core/services/nextjs/import-image/import-image';
+import { readBodyWithin } from '@/libs/media/image-bytes';
+import { getHomeserver, getHomeserverUrl, getPkarrRelays, getStoreSeller } from '@/libs/runtime-config/runtime-config';
 import type { CliGrantConfig } from './config';
 import { canonicalJson, encodeBase64Url, sha256Bytes } from './crypto';
+import { resolveHomeserverHttpsOrigin } from './homeserver-endpoint';
 import { assertSafeHomeserverTarget, HomeserverFetchDenied, proofPath } from './ssrf';
 
 const PROOF_BODY_LIMIT = 16 * 1024;
@@ -74,25 +78,65 @@ export function assertProofMatches(parsed: unknown, expected: ExpectedProof): vo
 }
 
 export type HomeserverProofDeps = {
-  resolveHomeserverZ32: (pubky: string) => Promise<string | null>;
+  /** The homeserver the user's own signed Pkarr record names, read through the configured relays. */
+  resolveHomeserverZ32: (pubky: string, timeoutMs: number) => Promise<string | null>;
   homeserverHttpsOrigin: () => string;
   configuredHomeserverZ32: () => string;
+  /** Whether a user on another homeserver than the configured one may prove a session (store mode). */
+  acceptsUserHomeserver: () => boolean;
+  /** The HTTPS origin a homeserver key publishes in its own signed Pkarr record. */
+  resolveHomeserverHttpsOrigin: (homeserverZ32: string, timeoutMs: number) => Promise<string | null>;
   fetchProof: (url: URL, init: RequestInit) => Promise<Response>;
   checkTarget: (url: URL) => Promise<void>;
 };
 
+/**
+ * Connects only to addresses that pass the SSRF check at connect time, so a hostname that answered
+ * the preflight check with a public address cannot rebind to an internal one for the request.
+ */
+const PINNED_DISPATCHER = new Agent({ connect: { lookup: importImageSafeLookup } });
+
+/** `fetch` through {@link PINNED_DISPATCHER}. */
+export async function fetchPinned(url: URL, init: RequestInit): Promise<Response> {
+  return (await undiciFetch(url, {
+    method: init.method,
+    headers: init.headers as Record<string, string>,
+    redirect: init.redirect,
+    signal: init.signal,
+    dispatcher: PINNED_DISPATCHER,
+  })) as unknown as Response;
+}
+
 const defaultDeps: HomeserverProofDeps = {
-  async resolveHomeserverZ32(pubky) {
+  async resolveHomeserverZ32(pubky, timeoutMs) {
     const user = PublicKey.from(pubky);
-    const resolved = await new Pubky().getHomeserverOf(user);
+    const client = new Client({ pkarr: { relays: getPkarrRelays(), requestTimeout: timeoutMs } });
+    const resolved = await Pubky.withClient(client).getHomeserverOf(user);
     return resolved?.z32() ?? null;
   },
   homeserverHttpsOrigin: () => getHomeserverUrl(),
   configuredHomeserverZ32: () => getHomeserver(),
-  fetchProof: (url, init) => fetch(url, init),
+  acceptsUserHomeserver: () => getStoreSeller() !== undefined,
+  resolveHomeserverHttpsOrigin: (homeserverZ32, timeoutMs) =>
+    resolveHomeserverHttpsOrigin(homeserverZ32, {
+      relays: getPkarrRelays(),
+      fetchRelay: (url, init) => fetch(url, init),
+      timeoutMs,
+    }),
+  fetchProof: fetchPinned,
   checkTarget: assertSafeHomeserverTarget,
 };
 
+/**
+ * Reads the proof document from the homeserver the user's own signed Pkarr record names.
+ *
+ * The full Market accepts only its configured homeserver, at its configured URL. A store also
+ * accepts any other homeserver the user's record names, at the origin that homeserver's own
+ * signed record publishes (`resolveHomeserverHttpsOrigin`). Either way the request goes over
+ * HTTPS on port 443 to a public address (`checkTarget`, and again for the address it connects to),
+ * names the user in `pubky-host`, follows no redirect and reads at most {@link PROOF_BODY_LIMIT}
+ * bytes, stopping the stream there; every failure is a denial.
+ */
 export async function fetchHomeserverProofDocument(
   config: CliGrantConfig,
   pubky: string,
@@ -100,11 +144,18 @@ export async function fetchHomeserverProofDocument(
   deps: HomeserverProofDeps = defaultDeps,
 ): Promise<unknown> {
   try {
-    const resolved = await deps.resolveHomeserverZ32(pubky);
-    if (!resolved || resolved !== deps.configuredHomeserverZ32()) {
+    const resolved = await deps.resolveHomeserverZ32(pubky, config.homeserverFetchTimeoutMs);
+    if (!resolved) throw new HomeserverFetchDenied();
+    let originHref: string | null;
+    if (resolved === deps.configuredHomeserverZ32()) {
+      originHref = deps.homeserverHttpsOrigin();
+    } else if (deps.acceptsUserHomeserver()) {
+      originHref = await deps.resolveHomeserverHttpsOrigin(resolved, config.homeserverFetchTimeoutMs);
+    } else {
       throw new HomeserverFetchDenied();
     }
-    const origin = new URL(deps.homeserverHttpsOrigin());
+    if (!originHref) throw new HomeserverFetchDenied();
+    const origin = new URL(originHref);
     origin.pathname = '/';
     origin.search = '';
     origin.hash = '';
@@ -117,11 +168,14 @@ export async function fetchHomeserverProofDocument(
       cache: 'no-store',
       signal: AbortSignal.timeout(config.homeserverFetchTimeoutMs),
     });
-    if (response.status !== 200) throw new HomeserverFetchDenied();
-    const text = await response.text();
-    if (Buffer.byteLength(text) > PROOF_BODY_LIMIT) throw new HomeserverFetchDenied();
+    if (response.status !== 200) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new HomeserverFetchDenied();
+    }
+    const body = await readBodyWithin(response, PROOF_BODY_LIMIT);
+    if (!body) throw new HomeserverFetchDenied();
     try {
-      return JSON.parse(text) as unknown;
+      return JSON.parse(new TextDecoder().decode(body)) as unknown;
     } catch {
       throw new HomeserverFetchDenied();
     }
