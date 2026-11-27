@@ -17,7 +17,7 @@ import { Link } from '@/atoms/Link/Link';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
 import { withPublicPath } from '@/config/base-path';
-import { isStoreMode } from '@/config/store-mode';
+import type { StoreState } from '@/config/store-mode';
 import { CommerceController } from '@/controllers/commerce/commerce';
 import { useCommerceShopFollow } from '@/hooks/useCommerceShopFollow/useCommerceShopFollow';
 import {
@@ -36,6 +36,7 @@ import { DropReadyCheckPanel } from '@/organisms/Marketplace/DropReadyCheckPanel
 import { DropRemindMe } from '@/organisms/Marketplace/DropRemindMe';
 import { DropStockDisplay } from '@/organisms/Marketplace/DropStockDisplay';
 import { MarketplaceContentLayout } from '@/organisms/Marketplace/MarketplaceContentLayout';
+import { useStoreState } from '@/providers/StoreStateProvider/StoreStateProvider';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useCommerceStore } from '@/stores/commerce/commerce.store';
 
@@ -54,12 +55,12 @@ const DISPLAY_STATE_BADGES: Record<string, { label: string; variant: 'default' |
 };
 
 /** A store lists no drops page; its drops are reached from the shop. */
-function dropsBackHref(): string {
-  return isStoreMode() ? getMarketplaceHomeRoute() : MARKETPLACE_ROUTES.DROPS;
+function dropsBackHref(storeState: StoreState): string {
+  return storeState.kind !== 'off' ? getMarketplaceHomeRoute(storeState) : MARKETPLACE_ROUTES.DROPS;
 }
 
-function dropsBackLabel(): string {
-  return isStoreMode() ? 'Back to shop' : 'Back to drops';
+function dropsBackLabel(storeState: StoreState): string {
+  return storeState.kind !== 'off' ? 'Back to shop' : 'Back to drops';
 }
 
 /**
@@ -71,6 +72,8 @@ function dropsBackLabel(): string {
  * ended states show the archive with honest final-state copy.
  */
 export function MarketplaceDrop({ sellerPubky, dropId }: MarketplaceDropProps) {
+  const storeState = useStoreState();
+  const storeMode = storeState.kind !== 'off';
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const marketplaceSession = useCommerceStore((state) => state.marketplaceSession);
   const drop = useMarketplaceDrop(sellerPubky, dropId);
@@ -120,8 +123,8 @@ export function MarketplaceDrop({ sellerPubky, dropId }: MarketplaceDropProps) {
             {drop.recordError ?? 'This drop could not be loaded.'}
           </Typography>
           <Button asChild className="mt-6 rounded-full">
-            <Link href={dropsBackHref()} overrideDefaults>
-              {dropsBackLabel()}
+            <Link href={dropsBackHref(storeState)} overrideDefaults>
+              {dropsBackLabel(storeState)}
             </Link>
           </Button>
         </Container>
@@ -141,12 +144,12 @@ export function MarketplaceDrop({ sellerPubky, dropId }: MarketplaceDropProps) {
   return (
     <DropPageShell>
       <Link
-        href={dropsBackHref()}
+        href={dropsBackHref(storeState)}
         overrideDefaults
         className="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-4" />
-        {isStoreMode() ? 'Shop' : 'Drops'}
+        {storeMode ? 'Shop' : 'Drops'}
       </Link>
 
       {teaserUrl ? (
@@ -302,9 +305,9 @@ export function MarketplaceDrop({ sellerPubky, dropId }: MarketplaceDropProps) {
                 {shopFollow.isFollowing ? 'Watching seller' : 'Watch this seller'}
               </Button>
               <Button asChild className="rounded-full">
-                <Link href={getMarketplaceHomeRoute()} overrideDefaults>
+                <Link href={getMarketplaceHomeRoute(storeState)} overrideDefaults>
                   <Search className="size-4" />
-                  {isStoreMode() ? 'Browse the shop' : 'Browse similar'}
+                  {storeMode ? 'Browse the shop' : 'Browse similar'}
                 </Link>
               </Button>
             </div>

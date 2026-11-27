@@ -30,6 +30,7 @@ import { ErrorBoundaryProvider } from '@/providers/ErrorBoundaryProvider/ErrorBo
 import { GlobalErrorHandlerProvider } from '@/providers/GlobalErrorHandlerProvider/GlobalErrorHandlerProvider';
 import { RouteGuardProvider } from '@/providers/RouteGuardProvider/RouteGuardProvider';
 import { ShopHostSessionProvider } from '@/providers/ShopHostSessionProvider/ShopHostSessionProvider';
+import { StoreStateProvider } from '@/providers/StoreStateProvider/StoreStateProvider';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -75,29 +76,31 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       */}
       {!storeDocument && <StructuredData />}
       <ThemeSync />
-      <StoreClaimLandingRetry />
-      <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
-        <GlobalErrorHandlerProvider>
-          <ErrorBoundaryProvider>
-            <DatabaseProvider>
-              <ShopHostSessionProvider>
-                <RouteGuardProvider>
-                  <CoordinatorsManager />
-                  <ServiceWorkerRegistration />
-                  <EmbeddedDocumentFlag />
-                  <EmbeddedExternalLinks />
-                  {!storeDocument && <Header />}
-                  {children}
-                  <EmbeddedLegalFooter />
-                  <Toaster />
-                  {!storeDocument && <DialogSignIn />}
-                </RouteGuardProvider>
-                {/* Outside RouteGuardProvider: it waits on the restore this dialog answers. */}
-              </ShopHostSessionProvider>
-            </DatabaseProvider>
-          </ErrorBoundaryProvider>
-        </GlobalErrorHandlerProvider>
-      </TooltipProvider>
+      <StoreStateProvider state={storeState}>
+        <StoreClaimLandingRetry />
+        <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
+          <GlobalErrorHandlerProvider>
+            <ErrorBoundaryProvider>
+              <DatabaseProvider>
+                <ShopHostSessionProvider>
+                  <RouteGuardProvider>
+                    <CoordinatorsManager />
+                    <ServiceWorkerRegistration />
+                    <EmbeddedDocumentFlag />
+                    <EmbeddedExternalLinks />
+                    {!storeDocument && <Header />}
+                    {children}
+                    <EmbeddedLegalFooter />
+                    <Toaster />
+                    {!storeDocument && <DialogSignIn />}
+                  </RouteGuardProvider>
+                  {/* Outside RouteGuardProvider: it waits on the restore this dialog answers. */}
+                </ShopHostSessionProvider>
+              </DatabaseProvider>
+            </ErrorBoundaryProvider>
+          </GlobalErrorHandlerProvider>
+        </TooltipProvider>
+      </StoreStateProvider>
     </RootContainer>
   );
 }

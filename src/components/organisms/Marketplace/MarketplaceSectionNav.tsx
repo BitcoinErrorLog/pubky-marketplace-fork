@@ -18,7 +18,7 @@ import { Badge } from '@/atoms/Badge/Badge';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { usesSocialHostNavigation } from '@/config/social';
-import { isStoreMode } from '@/config/store-mode';
+import type { StoreState } from '@/config/store-mode';
 import { useCanSellHere } from '@/hooks/useCanSellHere/useCanSellHere';
 import { useChatUnread } from '@/hooks/useChatUnread/useChatUnread';
 import { useIsEmbedded } from '@/hooks/useIsEmbedded/useIsEmbedded';
@@ -28,6 +28,7 @@ import { useMarketplaceNavSwipeHint } from '@/hooks/useMarketplaceNavSwipeHint/u
 import { useMarketplaceOrdersAttention } from '@/hooks/useMarketplaceOrdersAttention/useMarketplaceOrdersAttention';
 import { useStoreLinkServed } from '@/hooks/useStoreLinkServed/useStoreLinkServed';
 import { cn } from '@/libs/utils/utils';
+import { useStoreState } from '@/providers/StoreStateProvider/StoreStateProvider';
 
 type MarketplaceSectionItem = {
   label: string;
@@ -37,13 +38,14 @@ type MarketplaceSectionItem = {
   activePrefixes?: readonly string[];
 };
 
-const marketItem = (): MarketplaceSectionItem =>
-  isStoreMode()
+const marketItem = (storeState: StoreState): MarketplaceSectionItem => {
+  const homeRoute = getMarketplaceHomeRoute(storeState);
+  return storeState.kind !== 'off'
     ? {
         label: 'Shop',
-        href: getMarketplaceHomeRoute(),
+        href: homeRoute,
         icon: Store,
-        activePrefixes: [getMarketplaceHomeRoute(), MARKETPLACE_ROUTES.LISTING, MARKETPLACE_ROUTES.DROP],
+        activePrefixes: [homeRoute, MARKETPLACE_ROUTES.LISTING, MARKETPLACE_ROUTES.DROP],
       }
     : {
         label: 'Market',
@@ -56,9 +58,14 @@ const marketItem = (): MarketplaceSectionItem =>
           MARKETPLACE_ROUTES.DROPS,
         ],
       };
+};
 
-const getItems = (socialLinkOut: boolean, canSellHere: boolean): readonly MarketplaceSectionItem[] => [
-  marketItem(),
+const getItems = (
+  socialLinkOut: boolean,
+  canSellHere: boolean,
+  storeState: StoreState,
+): readonly MarketplaceSectionItem[] => [
+  marketItem(storeState),
   { label: 'Messages', href: APP_ROUTES.MESSAGES, icon: MessageCircle, badge: 'messages' },
   { label: 'Watchlist', href: MARKETPLACE_ROUTES.WATCHLIST, icon: Heart },
   {
@@ -98,6 +105,7 @@ export function MarketplaceSectionNav({
   className?: string;
 }) {
   const pathname = usePathname();
+  const storeState = useStoreState();
   const socialLinkOut = usesSocialHostNavigation();
   const canSellHere = useCanSellHere();
   const isEmbedded = useIsEmbedded();
@@ -130,7 +138,7 @@ export function MarketplaceSectionNav({
         className="w-full min-w-0 overflow-x-auto sm:overflow-visible"
       >
         <div className="flex w-full min-w-max flex-nowrap sm:min-w-0 sm:flex-wrap">
-          {getItems(socialLinkOut, canSellHere)
+          {getItems(socialLinkOut, canSellHere, storeState)
             .filter((item) => isLinkServed(item.href))
             .map(({ label, href, icon: Icon, badge, activePrefixes }) => {
               const prefixes = activePrefixes ?? [href];

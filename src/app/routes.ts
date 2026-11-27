@@ -1,4 +1,4 @@
-import { getStoreState } from '@/config/store-mode';
+import { getStoreState, type StoreState } from '@/config/store-mode';
 import { isPubkyIdentifier } from '@/libs/utils/utils';
 
 export const ROOT_ROUTES = '/';
@@ -205,13 +205,12 @@ export const NEEDS_PROFILE_CREATION_ROUTES = {
 };
 
 /** The Shop's landing page, including after sign-in. */
-export function getShopHomeRoute(): string {
-  return getMarketplaceHomeRoute();
+export function getShopHomeRoute(state?: StoreState): string {
+  return getMarketplaceHomeRoute(state);
 }
 
 /** The Market's landing page: the catalog, or in a claimed store the store seller's shop. */
-export function getMarketplaceHomeRoute(): string {
-  const state = getStoreState();
+export function getMarketplaceHomeRoute(state: StoreState = getStoreState()): string {
   return state.kind === 'claimed' ? getMarketplaceShopRoute(state.seller) : APP_ROUTES.MARKETPLACE;
 }
 

@@ -7,8 +7,8 @@ import { Button } from '@/atoms/Button/Button';
 import { Card, CardContent } from '@/atoms/Card/Card';
 import { Typography } from '@/atoms/Typography/Typography';
 import { getShopBaseUrl } from '@/config/base-path';
-import { getStoreState } from '@/config/store-mode';
 import { CopyField } from '@/molecules/Marketplace/CopyField';
+import { useStoreState } from '@/providers/StoreStateProvider/StoreStateProvider';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useStoreSetupStore } from '@/stores/storeSetup/storeSetup.store';
 
@@ -16,7 +16,7 @@ export function MarketplaceFinishSetupPanel({ catalogEmpty }: { catalogEmpty: bo
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const dismissed = useStoreSetupStore((state) => state.finishPanelDismissed);
   const dismiss = useStoreSetupStore((state) => state.dismissFinishPanel);
-  const state = getStoreState();
+  const state = useStoreState();
   if (
     state.kind !== 'claimed' ||
     state.source !== 'claim' ||

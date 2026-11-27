@@ -124,6 +124,7 @@ import { MarketplaceSessionConnectDialog } from '@/organisms/Marketplace/Marketp
 import { MarketplaceSimilarItems } from '@/organisms/Marketplace/MarketplaceSimilarItems';
 import { MarketplaceVariantPicker } from '@/organisms/Marketplace/MarketplaceVariantPicker';
 import { StoreReportListingDialog } from '@/organisms/Marketplace/StoreReportListingDialog';
+import { useStoreState } from '@/providers/StoreStateProvider/StoreStateProvider';
 import { MarketplaceSessionService } from '@/services/marketplace/marketplace-session';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { MarketplaceListingDetailSkeleton } from './Marketplace.skeleton';
@@ -149,8 +150,9 @@ export function MarketplaceListing({ sellerPubky, listingId, shareOrigin }: Mark
   const [reportOpen, setReportOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const adapterMode = getCommerceAdapterMode();
+  const storeState = useStoreState();
   // The sandbox serves only its seeded catalog; a store reads its real seller's homeserver in every mode.
-  const readsLocalCatalogOnly = adapterMode === 'sandbox' && !isStoreMode();
+  const readsLocalCatalogOnly = adapterMode === 'sandbox' && storeState.kind === 'off';
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const { requireAuth } = useRequireAuth();
   const isOwner = currentUserPubky === sellerPubky;
@@ -293,7 +295,7 @@ export function MarketplaceListing({ sellerPubky, listingId, shareOrigin }: Mark
               : (error ?? 'This listing is no longer in the local marketplace catalog.')}
           </Typography>
           <Button asChild className="mt-6 rounded-full">
-            <Link href={getMarketplaceHomeRoute()} overrideDefaults>
+            <Link href={getMarketplaceHomeRoute(storeState)} overrideDefaults>
               {isStoreMode() ? 'Back to shop' : 'Back to market'}
             </Link>
           </Button>
@@ -410,7 +412,7 @@ export function MarketplaceListing({ sellerPubky, listingId, shareOrigin }: Mark
         <MarketplaceSectionNav className="mb-0 after:h-16" />
         <div className="flex w-full items-center justify-between gap-2">
           <Link
-            href={getMarketplaceHomeRoute()}
+            href={getMarketplaceHomeRoute(storeState)}
             overrideDefaults
             className="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
           >

@@ -9,7 +9,6 @@ import { Link } from '@/atoms/Link/Link';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
 import { getCommerceAdapterMode } from '@/config/commerce';
-import { getStoreSeller, isStoreMode } from '@/config/store-mode';
 import { useChatConversations } from '@/hooks/useChatConversations/useChatConversations';
 import { useChatIdentity } from '@/hooks/useChatIdentity/useChatIdentity';
 import { useIsEmbedded } from '@/hooks/useIsEmbedded/useIsEmbedded';
@@ -19,6 +18,7 @@ import { ChatEntryButton } from '@/organisms/Chat/ChatEntryButton';
 import { ChatIdentityNotice } from '@/organisms/Chat/ChatIdentityNotice';
 import { MarketplaceContentLayout } from '@/organisms/Marketplace/MarketplaceContentLayout';
 import { MarketplaceSectionNav } from '@/organisms/Marketplace/MarketplaceSectionNav';
+import { useStoreState } from '@/providers/StoreStateProvider/StoreStateProvider';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
 /** `/messages`: every conversation of the signed-in account, newest activity first. */
@@ -31,7 +31,8 @@ export function Chat() {
   // mobile footer leave Market out then too.
   const commerceAvailable = getCommerceAdapterMode() !== 'unavailable';
   // A store's buyer has one conversation, with the store seller, and no market to browse.
-  const storeSeller = getStoreSeller();
+  const storeState = useStoreState();
+  const storeSeller = storeState.kind === 'claimed' ? storeState.seller : null;
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const storeBuyerPeer = storeSeller !== null && currentUserPubky !== storeSeller ? storeSeller : null;
 
@@ -95,7 +96,7 @@ export function Chat() {
                     className="mt-2 rounded-full"
                     dataTestId="chat-inbox-message-seller"
                   />
-                ) : commerceAvailable && !isStoreMode() ? (
+                ) : commerceAvailable && storeState.kind === 'off' ? (
                   <Button asChild variant="secondary" className="mt-2 rounded-full">
                     <Link href={APP_ROUTES.MARKETPLACE} overrideDefaults>
                       Browse market

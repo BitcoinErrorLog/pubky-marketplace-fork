@@ -3,10 +3,10 @@
 import { Copy } from 'lucide-react';
 import { Button } from '@/atoms/Button/Button';
 import { Typography } from '@/atoms/Typography/Typography';
-import { getStoreSeller } from '@/config/store-mode';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard/useCopyToClipboard';
 import { useStoreShop } from '@/hooks/useStoreShop/useStoreShop';
 import { formatPublicKey, withPubkyPrefix } from '@/libs/utils/utils';
+import { useStoreSeller } from '@/providers/StoreStateProvider/StoreStateProvider';
 
 /** Long enough that a look-alike key differs visibly at both ends, short enough for one line. */
 const STORE_SELLER_KEY_DISPLAY_LENGTH = 16;
@@ -18,7 +18,7 @@ const STORE_SELLER_KEY_DISPLAY_LENGTH = 16;
  * the footer links neither. Renders nothing outside a store.
  */
 export function StoreFooter() {
-  const storeSeller = getStoreSeller();
+  const storeSeller = useStoreSeller();
   const { copyToClipboard } = useCopyToClipboard({ successTitle: "Seller's pubky copied to clipboard" });
   const shopName = useStoreShop()?.record.name.trim();
   if (storeSeller === null) return null;

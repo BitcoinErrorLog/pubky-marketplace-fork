@@ -12,7 +12,6 @@ import {
 } from '@/app/routes';
 import { isStoreRouteOpenToViewer } from '@/app/store-route-policy';
 import { Spinner } from '@/atoms/Spinner/Spinner';
-import { getStoreState } from '@/config/store-mode';
 import { AuthController } from '@/controllers/auth/auth';
 import { CommerceController } from '@/controllers/commerce/commerce';
 import { useAuthStatus } from '@/hooks/useAuthStatus/useAuthStatus';
@@ -33,6 +32,7 @@ import {
   storeRouteGuardReturnTo,
 } from '@/providers/RouteGuardProvider/RouteGuardProvider.returnPath';
 import { useIsShopHosted } from '@/providers/ShopHostSessionProvider/ShopHostSessionProvider';
+import { useStoreState } from '@/providers/StoreStateProvider/StoreStateProvider';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { useMigrationStore } from '@/stores/migration/migration.store';
 import { NotFound } from '@/templates/Public/NotFound/NotFound';
@@ -80,7 +80,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
   const isRestoringSession = useAuthStore((state) => state.isRestoringSession);
   const currentUserPubky = useAuthStore((state) => state.currentUserPubky);
   const wasDbReset = useMigrationStore((state) => state.wasDbReset);
-  const storeState = getStoreState();
+  const storeState = useStoreState();
   const isMinimalStoreDocument =
     (storeState.kind === 'unclaimed' && pathname === ROOT_ROUTES) ||
     (storeState.kind === 'unavailable' && pathname === APP_ROUTES.STORE_UNAVAILABLE);
@@ -254,7 +254,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       status === AuthStatus.UNAUTHENTICATED &&
       isMarketplaceDeepLink &&
       isRouteGuardReturnToAllowed(pathname, authenticatedRouteAccess.allowedRoutes);
-    const redirectTo = shouldOpenMarketplaceSignIn ? getMarketplaceHomeRoute() : routeAccess.redirectTo;
+    const redirectTo = shouldOpenMarketplaceSignIn ? getMarketplaceHomeRoute(storeState) : routeAccess.redirectTo;
 
     // Runtime validation: ensure redirect target is actually in allowed routes
     if (redirectTo && !routeAccess.allowedRoutes.some((route) => matchesAllowedRoute(redirectTo, route))) {
@@ -280,7 +280,7 @@ export function RouteGuardProvider({ children }: RouteGuardProviderProps) {
       }
       router.push(redirectTo);
     }
-  }, [status, pathname, router, isLoading, isRouteAccessible, isPublicRoute]);
+  }, [status, pathname, router, isLoading, isRouteAccessible, isPublicRoute, storeState]);
 
   // A store's selling tools exist only for the store seller, and a buyer's only conversation is with
   // the store seller; the proxy cannot see who is signed in.

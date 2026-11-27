@@ -2,13 +2,14 @@
 
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { getStoreState } from '@/config/store-mode';
 import { scheduleStoreClaimLandingRetry } from '@/libs/store-claim/store-claim-navigation';
+import { useStoreState } from '@/providers/StoreStateProvider/StoreStateProvider';
 
 export function StoreClaimLandingRetry() {
   const pathname = usePathname();
+  const storeState = useStoreState();
   useEffect(() => {
-    if (pathname) scheduleStoreClaimLandingRetry(pathname, getStoreState());
-  }, [pathname]);
+    if (pathname) scheduleStoreClaimLandingRetry(pathname, storeState);
+  }, [pathname, storeState]);
   return null;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { isStoreLinkServed } from '@/app/store-route-policy';
-import { getStoreState } from '@/config/store-mode';
+import { useStoreState } from '@/providers/StoreStateProvider/StoreStateProvider';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
 /**
@@ -10,6 +10,6 @@ import { useAuthStore } from '@/stores/auth/auth.store';
  */
 export function useStoreLinkServed(): (href: string) => boolean {
   const viewerPubky = useAuthStore((state) => state.currentUserPubky);
-  const storeState = getStoreState();
+  const storeState = useStoreState();
   return (href) => storeState.kind === 'off' || isStoreLinkServed(href, storeState, viewerPubky ?? null);
 }

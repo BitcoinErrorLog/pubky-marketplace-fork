@@ -7,6 +7,7 @@ import { Typography } from '@/atoms/Typography/Typography';
 import { useMarketplaceMediaUrl } from '@/hooks/useMarketplaceMediaUrl/useMarketplaceMediaUrl';
 import { useStoreShop } from '@/hooks/useStoreShop/useStoreShop';
 import { cn } from '@/libs/utils/utils';
+import { useStoreState } from '@/providers/StoreStateProvider/StoreStateProvider';
 
 interface StoreLogoProps {
   noLink?: boolean;
@@ -19,6 +20,7 @@ interface StoreLogoProps {
  * shows the shop icon and "Shop".
  */
 export function StoreLogo({ noLink = false, className }: StoreLogoProps) {
+  const storeState = useStoreState();
   const shop = useStoreShop();
   const avatarUrl = useMarketplaceMediaUrl(shop?.record.avatarUrl);
   const name = shop?.record.name.trim() || 'Shop';
@@ -46,7 +48,7 @@ export function StoreLogo({ noLink = false, className }: StoreLogoProps) {
     </span>
   ) : (
     <Link
-      href={getShopHomeRoute()}
+      href={getShopHomeRoute(storeState)}
       prefetch={false}
       overrideDefaults
       data-cy="header-logo"

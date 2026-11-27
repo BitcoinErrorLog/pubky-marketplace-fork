@@ -9,7 +9,6 @@ import { Container } from '@/atoms/Container/Container';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { getCommerceAdapterMode } from '@/config/commerce';
-import { getStoreSeller } from '@/config/store-mode';
 import { useChatConversation } from '@/hooks/useChatConversation/useChatConversation';
 import { useChatIdentity } from '@/hooks/useChatIdentity/useChatIdentity';
 import { useFillViewport } from '@/hooks/useFillViewport/useFillViewport';
@@ -26,6 +25,7 @@ import { ChatPeerIdentity, useChatPeerName } from '@/organisms/Chat/ChatPeerIden
 import { ChatPrivacyNote } from '@/organisms/Chat/ChatPrivacyNote';
 import { ChatThread } from '@/organisms/Chat/ChatThread';
 import { MarketplaceContentLayout } from '@/organisms/Marketplace/MarketplaceContentLayout';
+import { useStoreSeller } from '@/providers/StoreStateProvider/StoreStateProvider';
 import { useAuthStore } from '@/stores/auth/auth.store';
 
 function contextFromQuery(params: URLSearchParams | null): ChatContext | undefined {
@@ -62,7 +62,7 @@ export function ChatConversation({ peerPubky }: { peerPubky: string }) {
   const storeRestricted = thread.openState === 'store_restricted';
   const awaitingFirstReply = !thread.messages.some((message) => message.direction === 'received');
   const isLinkServed = useStoreLinkServed();
-  const storeSeller = getStoreSeller();
+  const storeSeller = useStoreSeller();
   const isStoreBuyer = storeSeller !== null && currentUserPubky !== storeSeller;
   const composerDisabled = !currentUserPubky || identityState === 'needs_reauth' || thread.isSelf || storeRestricted;
   const disabledReason = thread.isSelf
