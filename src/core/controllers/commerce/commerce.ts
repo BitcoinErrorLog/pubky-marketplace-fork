@@ -30,7 +30,7 @@ import {
   isTransactionalCommerceMode,
 } from '@/config/commerce';
 import { IMAGE_MAX_UPLOAD_SIZE } from '@/config/images';
-import { getStoreState } from '@/config/store-mode';
+import { getStoreSeller, getStoreState } from '@/config/store-mode';
 import { captureAuthScope } from '@/controllers/auth/auth-scope';
 import { captureTagViewer } from '@/controllers/commerce/tag-viewer';
 import { StoreSellerGate } from '@/controllers/store-seller-gate/store-seller-gate';
@@ -64,6 +64,11 @@ import { getMarketplaceGrantSessionEnabled, getRegionPolicy } from '@/libs/runti
 import type { CommerceIndexedReview, CommerceListingProjectionModelSchema } from '@/models/commerce/commerce.schema';
 import type { Pubky } from '@/models/models.types';
 import { CommerceRecordNormalizer } from '@/pipes/commerce/commerce.normalizer';
+import {
+  scopeListingRowsToStore,
+  scopeNotificationsToStore,
+  scopeSellerRowsToStore,
+} from '@/pipes/commerce/store-scope';
 import {
   isSaleSubject,
   type StoreNotificationRoles,
@@ -1432,7 +1437,8 @@ export class CommerceController {
     const sellsHere = this.sellsHere();
     const viewerPubky = this.getCurrentUserPubky();
     const offers = await CommerceApplication.getMarketplaceOffers(viewerPubky);
-    return sellsHere ? offers : withoutSalesOutsideStoreSeller(offers, viewerPubky, getStoreState());
+    const allowed = sellsHere ? offers : withoutSalesOutsideStoreSeller(offers, viewerPubky, getStoreState());
+    return scopeSellerRowsToStore(allowed, getStoreSeller());
   }
 
   static async getMarketplaceNotifications() {
@@ -1440,16 +1446,22 @@ export class CommerceController {
   }
 
   /**
-   * The viewer's marketplace notifications; in a store, a viewer other than the store seller keeps
-   * only its buyer side (`withoutSalesNotificationsOutsideStoreSeller`), and the read retries only
-   * the released reviews it wrote as a buyer.
+   * The viewer's marketplace notifications; in a store, only those about the store seller's
+   * listings, drops, orders and offers, and a viewer other than the store seller keeps only its
+   * buyer side (`withoutSalesNotificationsOutsideStoreSeller`) and retries only released reviews it
+   * wrote as a buyer.
    */
   private static async getScopedMarketplaceNotifications(viewerPubky: string) {
+    const storeState = getStoreState();
     const sellsHere = StoreSellerGate.canSellHere(viewerPubky);
     const notifications = await CommerceApplication.getMarketplaceNotifications(viewerPubky, { sellerSide: sellsHere });
-    if (sellsHere) return notifications;
+    if (storeState.kind === 'off') return notifications;
+    if (storeState.kind !== 'claimed') return [];
     const roles = await this.resolveStoreNotificationRoles(viewerPubky, storeNotificationSubjects(notifications));
-    return withoutSalesNotificationsOutsideStoreSeller(notifications, viewerPubky, getStoreState(), roles);
+    const allowed = sellsHere
+      ? notifications
+      : withoutSalesNotificationsOutsideStoreSeller(notifications, viewerPubky, storeState, roles);
+    return scopeNotificationsToStore(allowed, storeState.seller, roles);
   }
 
   /**
@@ -1492,7 +1504,15 @@ export class CommerceController {
           ])
         : [],
     );
-    return { orderSellers, offerSellers, reviewRoles };
+    const reviewSubjects = new Map<string, string | null>(
+      reviews.status === 'fulfilled'
+        ? reviews.value.map(({ owner_id, review_id, subject_id }) => [
+            CommerceRecordNormalizer.reviewUri(owner_id, review_id),
+            subject_id ?? null,
+          ])
+        : [],
+    );
+    return { orderSellers, offerSellers, reviewRoles, reviewSubjects };
   }
 
   static async getMarketplaceNotificationPreferences() {
@@ -1586,9 +1606,10 @@ export class CommerceController {
     const sellsHere = this.sellsHere();
     const viewerPubky = this.getCurrentUserPubky();
     const result = await CommerceApplication.fetchMarketplaceOrderList(viewerPubky);
-    const orders = sellsHere
+    const allowed = sellsHere
       ? result.orders
       : withoutSalesOutsideStoreSeller(result.orders, viewerPubky, getStoreState());
+    const orders = scopeSellerRowsToStore(allowed, getStoreSeller());
     this.noteOrderListings(orders);
     // A malformed row has no verified seller, so a buyer-only view cannot identify its side.
     return { orders, parseErrors: sellsHere ? result.parseErrors : [] };
@@ -1598,7 +1619,8 @@ export class CommerceController {
     const sellsHere = this.sellsHere();
     const viewerPubky = this.getCurrentUserPubky();
     const read = await CommerceApplication.getMarketplaceOrders(viewerPubky);
-    const orders = sellsHere ? read : withoutSalesOutsideStoreSeller(read, viewerPubky, getStoreState());
+    const allowed = sellsHere ? read : withoutSalesOutsideStoreSeller(read, viewerPubky, getStoreState());
+    const orders = scopeSellerRowsToStore(allowed, getStoreSeller());
     this.noteOrderListings(orders);
     return orders;
   }
@@ -2193,7 +2215,10 @@ export class CommerceController {
   }
 
   static async getCartItems() {
-    return await CommerceApplication.getCartItems(this.getCurrentUserPubky());
+    return scopeListingRowsToStore(
+      await CommerceApplication.getCartItems(this.getCurrentUserPubky()),
+      getStoreSeller(),
+    );
   }
 
   static async commitUpsertCartItem(listingCompositeId: unknown, variantId: unknown, quantity: unknown): Promise<void> {
@@ -2302,7 +2327,10 @@ export class CommerceController {
   }
 
   static async getFavorites() {
-    return await CommerceApplication.getFavorites(this.getCurrentUserPubky());
+    return scopeListingRowsToStore(
+      await CommerceApplication.getFavorites(this.getCurrentUserPubky()),
+      getStoreSeller(),
+    );
   }
 
   static async commitCreateFavorite(listingCompositeId: unknown): Promise<void> {
@@ -2373,12 +2401,18 @@ export class CommerceController {
 
   static async getWatchAlerts() {
     if (!useAuthStore.getState().currentUserPubky) return [];
-    return await CommerceApplication.getWatchAlerts(this.getCurrentUserPubky());
+    return scopeListingRowsToStore(
+      await CommerceApplication.getWatchAlerts(this.getCurrentUserPubky()),
+      getStoreSeller(),
+    );
   }
 
   static async getWatchSnapshots() {
     if (!useAuthStore.getState().currentUserPubky) return [];
-    return await CommerceApplication.getWatchSnapshots(this.getCurrentUserPubky());
+    return scopeListingRowsToStore(
+      await CommerceApplication.getWatchSnapshots(this.getCurrentUserPubky()),
+      getStoreSeller(),
+    );
   }
 
   /**

@@ -34,6 +34,7 @@ const ordersState = vi.hoisted(() => ({
     order: {
       sellerPubky: string;
       state: string;
+      fulfillment?: string;
       total: { amountMinor: number; currency: string; exponent: number };
     };
   }>,

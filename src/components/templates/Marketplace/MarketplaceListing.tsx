@@ -17,7 +17,12 @@ import {
   ShoppingCart,
   Store,
 } from 'lucide-react';
-import { APP_ROUTES, getMarketplaceListingRoute, getMarketplaceShopRoute, MARKETPLACE_ROUTES } from '@/app/routes';
+import {
+  getMarketplaceHomeRoute,
+  getMarketplaceListingRoute,
+  getMarketplaceShopRoute,
+  MARKETPLACE_ROUTES,
+} from '@/app/routes';
 import { TagKind } from '@/application/tag/tag.types';
 import { Badge } from '@/atoms/Badge/Badge';
 import { Button } from '@/atoms/Button/Button';
@@ -27,7 +32,12 @@ import { Heading } from '@/atoms/Heading/Heading';
 import { Link } from '@/atoms/Link/Link';
 import { Typography } from '@/atoms/Typography/Typography';
 import { withPublicPath } from '@/config/base-path';
-import { getCommerceAdapterMode, isDurableCommerceMode, isTransactionalCommerceMode } from '@/config/commerce';
+import {
+  getCommerceAdapterMode,
+  isDurableCommerceMode,
+  isTransactionalCommerceMode,
+  sellsLocksItems,
+} from '@/config/commerce';
 import { getDefaultUrl } from '@/config/metadata';
 import { getSocialHostUrl } from '@/config/social';
 import { isStoreMode } from '@/config/store-mode';
@@ -113,6 +123,7 @@ import { MarketplaceSectionNav } from '@/organisms/Marketplace/MarketplaceSectio
 import { MarketplaceSessionConnectDialog } from '@/organisms/Marketplace/MarketplaceSessionConnectDialog';
 import { MarketplaceSimilarItems } from '@/organisms/Marketplace/MarketplaceSimilarItems';
 import { MarketplaceVariantPicker } from '@/organisms/Marketplace/MarketplaceVariantPicker';
+import { StoreReportListingDialog } from '@/organisms/Marketplace/StoreReportListingDialog';
 import { MarketplaceSessionService } from '@/services/marketplace/marketplace-session';
 import { useAuthStore } from '@/stores/auth/auth.store';
 import { MarketplaceListingDetailSkeleton } from './Marketplace.skeleton';
@@ -282,8 +293,8 @@ export function MarketplaceListing({ sellerPubky, listingId, shareOrigin }: Mark
               : (error ?? 'This listing is no longer in the local marketplace catalog.')}
           </Typography>
           <Button asChild className="mt-6 rounded-full">
-            <Link href={APP_ROUTES.MARKETPLACE} overrideDefaults>
-              Back to market
+            <Link href={getMarketplaceHomeRoute()} overrideDefaults>
+              {isStoreMode() ? 'Back to shop' : 'Back to market'}
             </Link>
           </Button>
         </Container>
@@ -344,6 +355,7 @@ export function MarketplaceListing({ sellerPubky, listingId, shareOrigin }: Mark
   const listingSoldOut = isSoldOut || everyOfferedVariantSoldOut(record.variants, soldOutVariants, madeToOrderVariants);
   const selectedMadeToOrder = selectedVariant !== undefined && madeToOrderVariants.has(selectedVariant.id);
   const isPurchasable = record.state === 'active';
+  const locksItemUnavailable = record.digitalLock !== undefined && !sellsLocksItems(adapterMode);
   const availabilityPending = isDurable && negotiation.isLoading;
   const availabilityNeedsSession = isDurable && negotiation.needsSession;
   // Without a session the projection is unreadable, so another buyer's hold
@@ -398,12 +410,12 @@ export function MarketplaceListing({ sellerPubky, listingId, shareOrigin }: Mark
         <MarketplaceSectionNav className="mb-0 after:h-16" />
         <div className="flex w-full items-center justify-between gap-2">
           <Link
-            href={APP_ROUTES.MARKETPLACE}
+            href={getMarketplaceHomeRoute()}
             overrideDefaults
             className="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
-            Back to results
+            {isStoreMode() ? 'Back to shop' : 'Back to results'}
           </Link>
           {cart.itemCount > 0 && (
             <Link
@@ -612,6 +624,7 @@ export function MarketplaceListing({ sellerPubky, listingId, shareOrigin }: Mark
                       className="w-fit rounded-full"
                       disabled={
                         regionBlocked ||
+                        locksItemUnavailable ||
                         (availabilityNeedsSession
                           ? isOwner ||
                             adapterMode === 'unavailable' ||
@@ -699,23 +712,25 @@ export function MarketplaceListing({ sellerPubky, listingId, shareOrigin }: Mark
                   <Heart className={favorite.isFavorite ? 'fill-brand text-brand' : ''} />
                 )}
               </Button>
-              <Button asChild size="icon" variant="secondary" className="size-10 rounded-full">
-                <a
-                  href={getSocialHostUrl(
-                    '/share?' +
-                      new URLSearchParams({
-                        url: new URL(
-                          withPublicPath(getMarketplaceListingRoute(record.ownerPubky, record.listingId)),
-                          shareOrigin ?? (typeof window === 'undefined' ? getDefaultUrl() : window.location.origin),
-                        ).href,
-                      }),
-                  )}
-                  target="_top"
-                  aria-label="Share listing on Pubky"
-                >
-                  <Share2 />
-                </a>
-              </Button>
+              {!isStoreMode() && (
+                <Button asChild size="icon" variant="secondary" className="size-10 rounded-full">
+                  <a
+                    href={getSocialHostUrl(
+                      '/share?' +
+                        new URLSearchParams({
+                          url: new URL(
+                            withPublicPath(getMarketplaceListingRoute(record.ownerPubky, record.listingId)),
+                            shareOrigin ?? (typeof window === 'undefined' ? getDefaultUrl() : window.location.origin),
+                          ).href,
+                        }),
+                    )}
+                    target="_top"
+                    aria-label="Share listing on Pubky"
+                  >
+                    <Share2 />
+                  </a>
+                </Button>
+              )}
             </div>
             {adapterMode === 'unavailable' && (
               <Typography as="p" className="text-center text-sm text-muted-foreground">
@@ -795,7 +810,7 @@ export function MarketplaceListing({ sellerPubky, listingId, shareOrigin }: Mark
                       size="sm"
                       className="rounded-full text-muted-foreground"
                       data-testid="marketplace-listing-report"
-                      onClick={() => requireAuth(() => setReportOpen(true))}
+                      onClick={() => (isStoreMode() ? setReportOpen(true) : requireAuth(() => setReportOpen(true)))}
                     >
                       <Flag className="size-4" aria-hidden="true" />
                       Report listing
@@ -804,9 +819,18 @@ export function MarketplaceListing({ sellerPubky, listingId, shareOrigin }: Mark
                 </div>
               </CardContent>
             </Card>
-            {!isOwner && (
-              <DialogReportPost open={reportOpen} onOpenChange={setReportOpen} listing={{ sellerPubky, listingId }} />
-            )}
+            {/* Reports in the Market go to its support desk, which a store does not reach. */}
+            {!isOwner &&
+              (isStoreMode() ? (
+                <StoreReportListingDialog
+                  open={reportOpen}
+                  onOpenChange={setReportOpen}
+                  sellerPubky={sellerPubky}
+                  listingId={listingId}
+                />
+              ) : (
+                <DialogReportPost open={reportOpen} onOpenChange={setReportOpen} listing={{ sellerPubky, listingId }} />
+              ))}
             <section aria-label="Fulfillment and listing information" className="flex min-w-0 flex-col gap-5">
               <div className="grid gap-3 sm:grid-cols-2">
                 <MarketplaceListingSpecifics record={record} />

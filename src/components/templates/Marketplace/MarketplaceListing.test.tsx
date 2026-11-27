@@ -6,6 +6,7 @@ import { COMMERCE_LISTING_MAX_QUANTITY } from '@/config/commerce';
 import { CHECKOUT_HOLD_COPY } from '@/libs/commerce/checkout-hold';
 import { getMarketplaceOfferCheckoutRoute } from '@/libs/commerce/checkout-phase';
 import { resetRuntimeConfigForTests } from '@/libs/runtime-config/runtime-config';
+import { PUBKY_RUNTIME_ENV_NAMES } from '@/libs/runtime-config/runtime-config.schema';
 import type { CommerceReputationSnippet } from '@/models/commerce/commerce.schema';
 import type { MarketplaceOffer } from '@/services/marketplace/marketplace';
 import type { GrantSigner } from '@/stores/auth/auth.types';
@@ -45,7 +46,7 @@ const sessionState = vi.hoisted(() => ({
 }));
 
 const view = vi.hoisted(() => ({
-  adapterMode: 'transaction-service' as 'transaction-service' | 'sandbox',
+  adapterMode: 'transaction-service' as 'transaction-service' | 'sandbox' | 'locks-paykit',
   listing: null as ReturnType<typeof toCommerceListingModel> | null,
   shop: null as ReturnType<typeof toCommerceShopModel> | null,
   projection: null as ReturnType<typeof createListingProjectionFixture> | null,
@@ -110,6 +111,7 @@ vi.mock('@/controllers/commerce/commerce', () => ({
     hasFullHomeserverGrant: () => view.hasFullHomeserverGrant,
     canRegisterListings: () => false,
     ensureListingRegistered: vi.fn(async () => {}),
+    getMarketplaceMediaOwnerHomeserver: () => Promise.resolve('8um71us3fyw6h8wbcxb5ar3rwusy1a6u49956ikzojg3gcwd1dty'),
   },
 }));
 
@@ -790,6 +792,53 @@ describe('MarketplaceListing', () => {
     expect(screen.queryByRole('button', { name: /Make offer/ })).not.toBeInTheDocument();
   });
 
+  describe('a Locks listing in a store', () => {
+    const LOCKS_URL_ENV = PUBKY_RUNTIME_ENV_NAMES.locksUrl;
+
+    beforeEach(() => {
+      view.adapterMode = 'locks-paykit';
+      view.projection = null;
+      view.projectionError = 'A marketplace session is required.';
+      view.needsSession = true;
+      view.listing = toCommerceListingModel(
+        createCommerceListingFixture({
+          fulfillmentMethods: ['digital'],
+          package: undefined,
+          shippingOptions: [],
+          digitalLock: {
+            policyUri: LOCKS_POLICY_URL,
+            criterionId: 'criterion-1',
+            contentPath: 'premium.txt',
+            resourceHash: 'b'.repeat(64),
+            minimumConfirmations: 6,
+          },
+        }),
+      );
+      setStoreSeller(COMMERCE_FIXTURE_SELLER);
+    });
+
+    afterEach(() => {
+      delete process.env[LOCKS_URL_ENV];
+      setStoreSeller(undefined);
+    });
+
+    it('cannot be bought where the store runs no Lock Server', () => {
+      renderListing();
+
+      expect(screen.getByRole('button', { name: 'Buy' })).toBeDisabled();
+      expect(screen.getByText('Purchases of this digital item are unavailable here.')).toBeInTheDocument();
+    });
+
+    it("can be bought through the store's own Lock Server", () => {
+      process.env[LOCKS_URL_ENV] = 'https://locks.store.example';
+      setStoreSeller(COMMERCE_FIXTURE_SELLER);
+      renderListing();
+
+      expect(screen.getByRole('button', { name: 'Buy' })).toBeEnabled();
+      expect(screen.getByText(/approve the Bitcoin payment in your wallet/)).toBeInTheDocument();
+    });
+  });
+
   it('offers Make offer on a pickup-only Buy-now listing that accepts offers', () => {
     view.listing = toCommerceListingModel(createCommerceListingFixture({ fulfillmentMethods: ['pickup'] }));
     renderListing();
@@ -1197,6 +1246,35 @@ describe('MarketplaceListing', () => {
       render(<MarketplaceListing sellerPubky={listing.seller_id} listingId={listing.listing_id} />);
 
       expect(screen.queryByRole('button', { name: 'Report listing' })).not.toBeInTheDocument();
+    });
+
+    it('reports to the seller in a store, and to Synonym when it hosts them, and leads back to the shop', async () => {
+      const listing = renderListing();
+      cleanup();
+      setStoreSeller(listing.seller_id);
+      authState.currentUserPubky = null;
+      try {
+        const user = userEvent.setup();
+        render(<MarketplaceListing sellerPubky={listing.seller_id} listingId={listing.listing_id} />);
+
+        expect(screen.getByRole('link', { name: 'Back to shop' })).toHaveAttribute(
+          'href',
+          `/marketplace/shop/${listing.seller_id}`,
+        );
+        await user.click(screen.getByRole('button', { name: 'Report listing' }));
+
+        const dialog = await screen.findByTestId('store-report-listing-dialog');
+        expect(dialog).toHaveTextContent('This store is run by its seller.');
+        expect(screen.getByTestId('store-report-message-seller')).toHaveTextContent('Message the seller');
+        expect(await screen.findByRole('link', { name: 'Email Synonym a notice' })).toHaveAttribute(
+          'href',
+          expect.stringMatching(/^mailto:report@synonym\.to\?subject=Complaint/),
+        );
+        expect(screen.queryByText('What sort of issue are you reporting?')).not.toBeInTheDocument();
+        expect(authState.setShowSignInDialog).not.toHaveBeenCalled();
+      } finally {
+        setStoreSeller(undefined);
+      }
     });
   });
 

@@ -6,6 +6,7 @@ import { Gavel, HandCoins, type LucideIcon, MessageCircle } from 'lucide-react';
 import { getProfileRoute, PROFILE_ROUTES } from '@/app/routes';
 import { Container } from '@/atoms/Container/Container';
 import { getSocialHostUrl } from '@/config/social';
+import { isStoreMode } from '@/config/store-mode';
 import { useRelativeTime } from '@/hooks/useRelativeTime/useRelativeTime';
 import { useUserProfile } from '@/hooks/useUserProfile/useUserProfile';
 import {
@@ -80,7 +81,7 @@ export function MarketplaceNotificationItem({ notification, isMobile = false }: 
         ? 'PayPal'
         : profile?.name || 'User';
   const userProfileLink =
-    notification.actorPubky === 'system' || notification.actorPubky === 'paypal-ipn'
+    isStoreMode() || notification.actorPubky === 'system' || notification.actorPubky === 'paypal-ipn'
       ? null
       : getSocialHostUrl(getProfileRoute(PROFILE_ROUTES.PROFILE, notification.actorPubky));
   const actionText = getMarketplaceNotificationActionText(notification);

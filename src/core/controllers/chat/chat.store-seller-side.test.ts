@@ -80,12 +80,15 @@ describe('ChatController sale threads in a store', () => {
     vi.restoreAllMocks();
   });
 
-  it('hides the sale threads of a user who cannot sell here and keeps its buyer threads and plain messages', async () => {
+  it('hides the sale threads of a user who cannot sell here, scopes the inbox to the store seller, and keeps its buyer threads', async () => {
     setStoreSeller(STORE_SELLER);
     await ChatController.fetchStoreThreadRoles();
 
-    expect(peers(await ChatController.getConversations())).toEqual([STORE_SELLER, FRIEND, OTHER_SELLER, STRANGER]);
-    expect(await ChatController.getUnreadConversationCount()).toBe(4);
+    expect(peers(await ChatController.getConversations())).toEqual([STORE_SELLER]);
+    expect(await ChatController.getUnreadConversationCount()).toBe(1);
+    for (const peer of [STORE_SELLER, FRIEND, OTHER_SELLER, STRANGER]) {
+      expect((await ChatController.getConversation(peer))?.peer_pubky).toBe(peer);
+    }
     for (const peer of [MY_BUYER, ASKER]) {
       expect(await ChatController.getConversation(peer)).toBeNull();
       expect(await ChatController.getMessages(peer)).toEqual([]);
@@ -718,7 +721,7 @@ describe('ChatController sale threads in a store', () => {
     await expect(ChatController.fetchStoreThreadRoles()).resolves.toMatchObject({
       boughtOrders: { 'older-bought': FRIEND },
     });
-    expect(peers(await ChatController.getConversations())).toEqual([FRIEND]);
+    expect((await ChatController.getConversation(FRIEND))?.peer_pubky).toBe(FRIEND);
   });
 
   it('sends a first message in a verified purchase thread while another order stays unreadable', async () => {
@@ -755,7 +758,8 @@ describe('ChatController sale threads in a store', () => {
         context: { orderId: 'older-unrelated' },
       }),
     ).rejects.toMatchObject(refused);
-    expect(peers(await ChatController.getConversations())).toEqual([FRIEND]);
+    expect((await ChatController.getConversation(FRIEND))?.peer_pubky).toBe(FRIEND);
+    expect(await ChatController.getConversation(STRANGER)).toBeNull();
 
     const partyReads = vi.mocked(CommerceApplication.getMarketplaceOrderParties).mock.calls.length;
     await expect(ChatController.fetchStoreThreadRoles()).rejects.toThrow('could not be placed');
@@ -1040,7 +1044,7 @@ describe('ChatController sale threads in a store', () => {
 
       await ChatController.fetchStoreThreadRoles();
 
-      expect(peers(await ChatController.getConversations())).toEqual([FRIEND]);
+      expect((await ChatController.getConversation(FRIEND))?.peer_pubky).toBe(FRIEND);
       await expect(ChatController.commitSendMessage({ peerPubky: FRIEND, body: 'hello' })).resolves.toBe('message-id');
     });
   });
@@ -1067,10 +1071,10 @@ describe('ChatController sale threads in a store', () => {
 
       await ChatController.fetchStoreThreadRoles();
 
-      expect(peers(await ChatController.getConversations())).toEqual([FRIEND]);
+      expect((await ChatController.getConversation(FRIEND))?.peer_pubky).toBe(FRIEND);
       expect(await ChatController.getConversation(MY_BUYER)).toBeNull();
       expect(await ChatController.getMessages(MY_BUYER)).toEqual([]);
-      expect(await ChatController.getUnreadConversationCount()).toBe(1);
+      expect(await ChatController.getUnreadConversationCount()).toBe(0);
       await expect(ChatController.commitSendMessage({ peerPubky: MY_BUYER, body: 'hello' })).rejects.toMatchObject(
         refused,
       );
@@ -1155,7 +1159,7 @@ describe('ChatController sale threads in a store', () => {
         expect(useChatStore.getState().storeThreadRoles?.listingSides[`${FRIEND}:boots`]).toBe(
           shown ? 'peer' : 'viewer',
         );
-        expect(peers(await ChatController.getConversations())).toEqual(shown ? [FRIEND] : []);
+        expect(await ChatController.getConversation(FRIEND)).toEqual(shown ? row : null);
         const send = ChatController.commitSendMessage({ peerPubky: FRIEND, body: 'hello' });
         if (shown) await expect(send).resolves.toBe('message-id');
         else await expect(send).rejects.toMatchObject(refused);
@@ -1193,7 +1197,7 @@ describe('ChatController sale threads in a store', () => {
       vi.mocked(ChatApplication.getConversation).mockResolvedValue(plain as never);
       vi.mocked(CommerceApplication.getMarketplaceOrders).mockResolvedValue([]);
       await ChatController.fetchStoreThreadRoles();
-      expect(peers(await ChatController.getConversations())).toEqual([FRIEND]);
+      expect((await ChatController.getConversation(FRIEND))?.peer_pubky).toBe(FRIEND);
       vi.mocked(CommerceApplication.getOrFetchListingIfFound).mockImplementation(async (owner) => {
         if (owner === VIEWER) throw new Error('viewer homeserver unreachable');
         return null as never;

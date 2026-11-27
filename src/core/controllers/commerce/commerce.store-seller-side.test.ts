@@ -145,7 +145,12 @@ describe('CommerceController seller side in a store', () => {
 
   it('keeps moderation of a review the viewer wrote as a buyer, and nothing about its selling', async () => {
     setStoreSeller(STORE_SELLER);
-    const review = (reviewId: string, role: string) => ({ owner_id: VIEWER, review_id: reviewId, record: { role } });
+    const review = (reviewId: string, role: string) => ({
+      owner_id: VIEWER,
+      review_id: reviewId,
+      subject_id: STORE_SELLER,
+      record: { role },
+    });
     const asBuyer = '018f47d2-6a27-7c23-a62f-0000000000b1';
     const asSeller = '018f47d2-6a27-7c23-a62f-0000000000b2';
     vi.spyOn(CommerceApplication, 'getOwnReviews').mockResolvedValue([
@@ -174,26 +179,33 @@ describe('CommerceController seller side in a store', () => {
     expect(notificationIds(await CommerceController.getMarketplaceNotifications())).toEqual(['5']);
   });
 
-  it('keeps every notification for the store seller and outside store mode', async () => {
+  it('keeps the seller notifications for the store seller, scoped to their store', async () => {
     commerceConfig.mode = 'sandbox';
-    for (const storeSeller of [VIEWER, undefined]) {
-      setStoreSeller(storeSeller);
-      expect(notificationIds(await CommerceController.getMarketplaceNotifications())).toEqual(['1', '2', '3']);
-      await CommerceController.refreshMarketplaceNotificationBadge();
-      expect(useNotificationStore.getState().marketplaceUnread).toBe(3);
-    }
+    setStoreSeller(VIEWER);
+
+    expect(notificationIds(await CommerceController.getMarketplaceNotifications())).toEqual(['2', '3']);
+    await CommerceController.refreshMarketplaceNotificationBadge();
+    expect(useNotificationStore.getState().marketplaceUnread).toBe(2);
+  });
+
+  it('keeps every notification outside store mode', async () => {
+    commerceConfig.mode = 'sandbox';
+
+    expect(notificationIds(await CommerceController.getMarketplaceNotifications())).toEqual(['1', '2', '3']);
+    await CommerceController.refreshMarketplaceNotificationBadge();
+    expect(useNotificationStore.getState().marketplaceUnread).toBe(3);
     expect(CommerceApplication.getMarketplaceOrders).not.toHaveBeenCalled();
     expect(CommerceApplication.getMarketplaceNotifications).not.toHaveBeenCalledWith(VIEWER, { sellerSide: false });
   });
 
-  it('keeps the seller side for the store seller', async () => {
+  it('keeps the seller side for the store seller, scoped to their store', async () => {
     setStoreSeller(VIEWER);
 
     const list = await CommerceController.fetchMarketplaceOrderList();
-    expect(ids(list.orders)).toEqual(['order-purchase', 'order-sale']);
+    expect(ids(list.orders)).toEqual(['order-sale']);
     expect(list.parseErrors).toHaveLength(1);
-    expect(ids(await CommerceController.getMarketplaceOrders())).toEqual(['order-purchase', 'order-sale']);
-    expect(ids(await CommerceController.getMarketplaceOffers())).toEqual(['offer-made', 'offer-received']);
+    expect(ids(await CommerceController.getMarketplaceOrders())).toEqual(['order-sale']);
+    expect(ids(await CommerceController.getMarketplaceOffers())).toEqual(['offer-received']);
     expect((await CommerceController.getMarketplaceOrder('order-sale'))?.id).toBe('order-sale');
   });
 

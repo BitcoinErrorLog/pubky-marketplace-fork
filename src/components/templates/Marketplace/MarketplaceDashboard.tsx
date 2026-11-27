@@ -38,8 +38,10 @@ import { Link } from '@/atoms/Link/Link';
 import { Skeleton } from '@/atoms/Skeleton/Skeleton';
 import { Typography } from '@/atoms/Typography/Typography';
 import { getCommerceAdapterMode, isDurableCommerceMode } from '@/config/commerce';
+import { isStoreMode } from '@/config/store-mode';
 import { CommerceController } from '@/controllers/commerce/commerce';
 import { useDeleteMarketplaceListings } from '@/hooks/useDeleteMarketplaceListings/useDeleteMarketplaceListings';
+import { useDeliveryKeyCustodyNotice } from '@/hooks/useDeliveryKeyCustodyNotice/useDeliveryKeyCustodyNotice';
 import { useIsMobile } from '@/hooks/useIsMobile/useIsMobile';
 import { useListingTableQuery } from '@/hooks/useListingTableQuery/useListingTableQuery';
 import { useMarketplaceFirstMediaUrl } from '@/hooks/useMarketplaceMediaUrl/useMarketplaceMediaUrl';
@@ -60,6 +62,8 @@ import {
   paginateListingRows,
   sortListingRows,
 } from '@/libs/commerce/listing-table';
+import { commerceListingFulfillmentMethods } from '@/libs/commerce/marketplace-records';
+import { DeliveryKeyCustodyNotice } from '@/molecules/Marketplace/DeliveryKeyCustodyNotice';
 import { SellingUnavailableNotice } from '@/molecules/Marketplace/SellingUnavailableNotice';
 import { SettingsSectionContent } from '@/molecules/Settings/SettingsSectionContent/SettingsSectionContent';
 import { toast } from '@/molecules/Toaster/toast';
@@ -79,6 +83,7 @@ import { useCommerceStore } from '@/stores/commerce/commerce.store';
 
 export function MarketplaceDashboard() {
   const dashboard = useMarketplaceSellerDashboard();
+  const deliveryKeyNotice = useDeliveryKeyCustodyNotice();
   const isMobile = useIsMobile({ breakpoint: 'md' });
   const router = useRouter();
   const selling = useSellingAvailability();
@@ -237,6 +242,13 @@ export function MarketplaceDashboard() {
     await runDuplicate(listingId);
   };
 
+  const showDeliveryKeyCustody =
+    isStoreMode() &&
+    deliveryKeyNotice.showNotice &&
+    dashboard.listings.some(({ record }) =>
+      commerceListingFulfillmentMethods(record.fulfillmentMethods).includes('shipping'),
+    );
+
   const exportCsv = async () => {
     const csv = await dashboard.exportCsv();
     if (!csv) return;
@@ -359,6 +371,7 @@ export function MarketplaceDashboard() {
                 </CardContent>
               </Card>
             )}
+            {showDeliveryKeyCustody && <DeliveryKeyCustodyNotice onDismiss={deliveryKeyNotice.dismissNotice} />}
             {dashboard.unfinishedDrafts.length > 1 && (
               <Card data-surface="listing-drafts-list" className="rounded-md bg-brand/5 p-0 shadow-lg">
                 <CardContent className="grid gap-6 p-6">

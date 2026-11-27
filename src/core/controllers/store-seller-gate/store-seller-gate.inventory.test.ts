@@ -475,6 +475,10 @@ const SELLING_SERVICE_IMPORT_ALLOWLIST: Record<string, { names: string[]; reason
       names: ['isRecognizedMarketplaceNotification'],
       reason: 'Uses the pure notification type guard on controller results.',
     },
+  'server/marketplace-grant/homeserver-proof.ts -> core/services/nextjs/import-image/import-image.ts': {
+    names: ['importImageSafeLookup'],
+    reason: 'Reuses the SSRF-safe DNS lookup when verifying homeserver proof URLs.',
+  },
   'hooks/useMarketplaceNotifications/useMarketplaceNotifications.ts -> core/services/marketplace/marketplace-projections.ts':
     {
       names: ['isRecognizedMarketplaceNotification'],

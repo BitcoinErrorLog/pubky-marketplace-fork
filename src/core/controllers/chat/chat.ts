@@ -87,15 +87,21 @@ export class ChatController {
 
   // ----------------------------------------------------------- local reads
 
-  /** The inbox list; `includeEmpty` also returns threads that were only opened (the coordinator streams them). */
+  /**
+   * The inbox list; `includeEmpty` also returns threads that were only opened (the coordinator streams
+   * them). In a store, a buyer's list holds only the conversation with the store seller.
+   */
   static async getConversations(options: { includeEmpty?: boolean } = {}): Promise<ChatConversationView[]> {
     const me = this.me();
     const sellsHere = StoreSellerGate.canSellHere(me);
     const conversations = await ChatApplication.getConversations(me, options);
     if (sellsHere) return conversations;
+    const storeState = getStoreState();
+    if (storeState.kind !== 'claimed') return [];
+    const scoped = conversations.filter((row) => row.peer_pubky === storeState.seller);
     const roles = useChatStore.getState().storeThreadRoles;
-    const shown = await Promise.all(conversations.map((thread) => this.isBuyerThread(me, roles, thread)));
-    return conversations.filter((_, index) => shown[index]);
+    const shown = await Promise.all(scoped.map((thread) => this.isBuyerThread(me, roles, thread)));
+    return scoped.filter((_, index) => shown[index]);
   }
 
   static async getConversation(peerPubky: string): Promise<ChatConversationView | null> {
@@ -131,8 +137,10 @@ export class ChatController {
     const pubky = useAuthStore.getState().currentUserPubky;
     if (!pubky) return 0;
     if (StoreSellerGate.canSellHere(pubky)) return await ChatApplication.getUnreadConversationCount(pubky);
-    const conversations = await this.getConversations({ includeEmpty: true });
-    return conversations.filter(({ unreadCount }) => unreadCount > 0).length;
+    const storeState = getStoreState();
+    if (storeState.kind !== 'claimed') return 0;
+    const conversation = await this.getConversation(storeState.seller);
+    return conversation !== null && conversation.unreadCount > 0 ? 1 : 0;
   }
 
   /**
