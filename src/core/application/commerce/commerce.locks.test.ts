@@ -536,4 +536,26 @@ describe('CommerceApplication Locks payment start (pubky/locks#72 no-resubmit ru
       },
     );
   });
+
+  it('refuses beginMarketplaceLocksPayment and unlockMarketplaceLocksContent before side effects when no Lock Server is configured', async () => {
+    vi.spyOn(commerceConfig, 'isLocksPaymentAvailable').mockReturnValue(false);
+    const correlationSpy = vi.spyOn(LocalCommerceService, 'getLocksCorrelation');
+    const executeSpy = vi.spyOn(MarketplaceGatewayService, 'execute');
+    const issueSpy = vi.spyOn(LocksGatewayService, 'issueAccessCredential');
+
+    await expect(begin()).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      operation: 'beginMarketplaceLocksPayment',
+    });
+    await expect(
+      CommerceApplication.unlockMarketplaceLocksContent(ORDER_FIXTURE_BUYER, 'payment-1'),
+    ).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      operation: 'unlockMarketplaceLocksContent',
+    });
+
+    expect(correlationSpy).not.toHaveBeenCalled();
+    expect(executeSpy).not.toHaveBeenCalled();
+    expect(issueSpy).not.toHaveBeenCalled();
+  });
 });

@@ -9,7 +9,7 @@ import { useAuthStore } from '@/stores/auth/auth.store';
 import { useNotificationStore } from '@/stores/notification/notification.store';
 import { COMMERCE_FIXTURE_BUYER, COMMERCE_FIXTURE_SELLER } from '@/test/fixtures/commerce/commerce';
 import { createModerationDecisionFixture, createNotificationFixture } from '@/test/fixtures/commerce/notifications';
-import { setStoreSeller } from '@/test-utils/store-mode';
+import { setStoreSeller, setStoreState } from '@/test-utils/store-mode';
 import { CommerceController } from './commerce';
 
 const commerceConfig = vi.hoisted(() => ({ mode: 'transaction-service' as string }));
@@ -461,6 +461,30 @@ describe('CommerceController seller side in a store', () => {
       expect(publications).toHaveBeenLastCalledWith(VIEWER, { sellerSide: true });
       expect(removals).toHaveBeenLastCalledWith(VIEWER, { sellerSide: true, signal: captureAuthScope() });
       expect(receipts).toHaveBeenLastCalledWith(VIEWER, [], { sellerSide: true });
+    }
+  });
+
+  it('scopes commitClearCart to the claimed seller and leaves carts untouched when unclaimed or unavailable', async () => {
+    const clearSpy = vi.spyOn(CommerceApplication, 'commitClearCart').mockResolvedValue(undefined);
+    try {
+      setStoreSeller(STORE_SELLER);
+      await CommerceController.commitClearCart();
+      expect(clearSpy).toHaveBeenLastCalledWith(VIEWER, STORE_SELLER);
+
+      clearSpy.mockClear();
+      setStoreState({ kind: 'unclaimed', claimMode: true });
+      await CommerceController.commitClearCart();
+      setStoreState({ kind: 'unavailable', claimMode: true });
+      await CommerceController.commitClearCart();
+      expect(clearSpy).not.toHaveBeenCalled();
+
+      setStoreState(undefined);
+      setStoreSeller(undefined);
+      await CommerceController.commitClearCart();
+      expect(clearSpy).toHaveBeenLastCalledWith(VIEWER);
+    } finally {
+      setStoreState(undefined);
+      setStoreSeller(undefined);
     }
   });
 });

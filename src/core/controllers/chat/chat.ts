@@ -58,6 +58,16 @@ export class ChatController {
     return useAuthStore.getState().selectCurrentUserPubky();
   }
 
+  /**
+   * In store mode, a viewer who does not sell here has only the claimed store seller as a counterparty.
+   * Outside store mode and for the claimed store seller, every peer is allowed.
+   */
+  private static isAllowedStorePeer(me: string, peer: string): boolean {
+    if (StoreSellerGate.canSellHere(me)) return true;
+    const storeState = getStoreState();
+    return storeState.kind === 'claimed' && peer === storeState.seller;
+  }
+
   static normalizePeer(input: string): string {
     const peer = stripPubkyPrefix(input.trim());
     if (!isPubkyIdentifier(peer)) {
@@ -106,6 +116,7 @@ export class ChatController {
 
   static async getConversation(peerPubky: string): Promise<ChatConversationView | null> {
     const me = this.me();
+    if (!this.isAllowedStorePeer(me, peerPubky)) return null;
     const sellsHere = StoreSellerGate.canSellHere(me);
     const conversation = await ChatApplication.getConversation(me, peerPubky);
     if (sellsHere || conversation === null) return conversation;
@@ -272,6 +283,7 @@ export class ChatController {
 
   /** Whether the thread with a peer is shown; one with no local row yet has nothing to hide. */
   private static async showsThread(me: string, peer: string): Promise<boolean> {
+    if (!this.isAllowedStorePeer(me, peer)) return false;
     if (StoreSellerGate.canSellHere(me)) return true;
     const conversation = await ChatApplication.getConversation(me, peer);
     return (
@@ -284,6 +296,7 @@ export class ChatController {
     roles: StoreThreadRoles | null,
     thread: { peer_pubky: string; last_context: ChatContext | null },
   ): Promise<boolean> {
+    if (!this.isAllowedStorePeer(me, thread.peer_pubky)) return false;
     const listingId = thread.last_context?.listingId;
     const side = listingId ? await this.listingSide(me, roles, thread.peer_pubky, listingId) : null;
     return !isSaleThread(thread, roles, getStoreState(), side);
@@ -387,13 +400,14 @@ export class ChatController {
     return isSaleThread({ peer_pubky: peer, last_context: storedContext }, merged, storeState, sideOf(storedContext));
   }
 
-  /** Refuses a write in a sale thread, or about a sale, for a viewer who cannot sell here. */
+  /** Refuses a write outside the allowed store counterparty or in a sale thread for a viewer who cannot sell here. */
   private static async assertNotSaleThread(
     me: string,
     peer: string,
     context: ChatContext | undefined,
     signal: AbortSignal,
   ): Promise<ChatContext | null> {
+    if (!this.isAllowedStorePeer(me, peer)) StoreSellerGate.assertCanSellHere(me);
     const roles = await this.knownStoreThreadRoles(me, signal);
     const storedContext = await this.storedContext(me, peer);
     const sale = await this.isSaleWrite(me, roles, peer, context, signal, storedContext);
@@ -402,12 +416,13 @@ export class ChatController {
     return storedContext;
   }
 
-  /** For a viewer who cannot sell here, which queued messages may go out: none in a sale thread or about a sale. */
+  /** For a viewer who cannot sell here, only queued messages for the claimed store seller may go out. */
   private static outboxSends(me: string, signal: AbortSignal): ChatOutboxSends | undefined {
     if (StoreSellerGate.canSellHere(me)) return undefined;
     // Read on the first message to judge, so a sync that sends nothing never waits for the roles.
     let roles: Promise<StoreThreadRoles | null> | undefined;
     return async ({ peer_pubky, context }) => {
+      if (!this.isAllowedStorePeer(me, peer_pubky)) return false;
       roles ??= this.knownStoreThreadRoles(me, signal);
       const known = await roles;
       const judgedContext = await this.storedContext(me, peer_pubky);
@@ -541,6 +556,7 @@ export class ChatController {
 
   static async commitMarkRead(peerPubky: string, at: number = Date.now()): Promise<void> {
     const me = this.me();
+    if (!this.isAllowedStorePeer(me, peerPubky)) return;
     const signal = captureAuthScope();
     if (await ChatApplication.markRead(me, peerPubky, at, signal)) {
       void ChatApplication.flushPrivState(me, signal).catch((error: unknown) => {

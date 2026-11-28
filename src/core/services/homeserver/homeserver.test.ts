@@ -1830,5 +1830,48 @@ describe('HomeserverService', () => {
         expect(mockState.sessionStorageGet).toHaveBeenCalledWith('/pub/data.json');
       });
     });
+
+    describe('bounded JSON reads', () => {
+      it('rejects oversized chunked GET bodies on request and cancels the stream', async () => {
+        const cancel = vi.fn();
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(64).fill(65));
+            controller.enqueue(new Uint8Array(64).fill(66));
+          },
+          cancel,
+        });
+        mockState.publicStorageGet.mockResolvedValue(new Response(stream, { status: 200 }));
+
+        await expect(
+          HomeserverService.request({
+            method: HttpMethod.GET,
+            url: 'pubky://other/pub/pubky.app/marketplace/v1/listings/huge',
+            maxBytes: 80,
+          }),
+        ).rejects.toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
+        expect(cancel).toHaveBeenCalledTimes(1);
+      });
+
+      it('skips oversized chunked bodies on getJsonIfFound as tooLarge and cancels the stream', async () => {
+        const cancel = vi.fn();
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(64).fill(65));
+            controller.enqueue(new Uint8Array(64).fill(66));
+          },
+          cancel,
+        });
+        mockState.publicStorageGet.mockResolvedValue(new Response(stream, { status: 200 }));
+
+        await expect(
+          HomeserverService.getJsonIfFound({
+            url: 'pubky://other/pub/pubky.app/marketplace/v1/listings/huge',
+            maxBytes: 80,
+          }),
+        ).resolves.toEqual({ found: false, tooLarge: true });
+        expect(cancel).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 });

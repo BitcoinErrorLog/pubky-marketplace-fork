@@ -609,3 +609,26 @@ export const readResponseBytes = async (
   }
   return bytes;
 };
+
+/**
+ * Reads a bounded response body and parses JSON, returning `undefined` for
+ * empty or non-JSON payloads and throwing `PAYLOAD_TOO_LARGE` over `maxBytes`.
+ */
+export const parseBoundedResponseOrUndefined = async <T>({
+  response,
+  maxBytes,
+  url,
+}: {
+  response: Response;
+  maxBytes: number;
+  url: string;
+}): Promise<T | undefined> => {
+  const bytes = await readResponseBytes(response, maxBytes, url);
+  const text = new TextDecoder().decode(bytes);
+  if (!text.trim()) return undefined;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return undefined;
+  }
+};

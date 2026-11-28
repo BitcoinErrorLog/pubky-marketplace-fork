@@ -21,6 +21,7 @@ import { createOrderFixture, createPaymentFixture } from '@/test/fixtures/commer
 import { createPaykitOrderFixture } from '@/test/fixtures/commerce/paykit-orders';
 import { setupFixedDateLocale } from '@/test-utils/date-locale';
 import { translateTextNodes } from '@/test-utils/page-translator';
+import { setStoreSeller } from '@/test-utils/store-mode';
 import { MarketplacePaymentStatusCard } from './MarketplacePaymentStatusCard';
 
 setupFixedDateLocale();
@@ -2532,6 +2533,78 @@ describe('MarketplacePaymentStatusCard', () => {
         expect(resolution).toBeInTheDocument();
         expect(copy).toHaveTextContent(/No funds are held by this marketplace\./);
       }
+    });
+  });
+
+  describe('Locks-off store orders (no PUBKY_RUNTIME_LOCKS_URL)', () => {
+    const digitalLock = { policyUri: 'pubky://lock', criterionId: 'c', contentPath: 'p', resourceHash: 'h' };
+    const storeSeller = 's'.repeat(52);
+
+    afterEach(() => {
+      locksView.overrides = {};
+      setStoreSeller(undefined);
+    });
+
+    it('hides Request payment and Retry registration and shows an unavailable notice on awaiting Locks orders', async () => {
+      setStoreSeller(storeSeller);
+      vi.mocked(CommerceController.getOrFetchListingIfFound).mockResolvedValue({ digitalLock } as never);
+      const payment = createPaymentFixture('awaiting_entitlement', { adapter: 'locks' });
+      const order = createOrderFixture('pending_payment', { paymentId: payment.id, paymentMethod: null });
+      auth.currentUserPubky = payment.buyerPubky;
+
+      // Without correlation
+      const { rerender } = render(
+        <MarketplacePaymentStatusCard
+          order={order}
+          payment={payment}
+          isBuyer
+          adapterMode="locks-paykit"
+          advancePayment={async () => false}
+          onPaymentChanged={() => {}}
+        />,
+      );
+      expect(await screen.findByTestId('locks-unavailable-notice')).toHaveTextContent(/no Lock Server is configured/i);
+      expect(screen.queryByRole('button', { name: /Request payment in your wallet/i })).not.toBeInTheDocument();
+
+      // With an unregistered legacy correlation
+      locksView.overrides = { correlation: { id: 'c', registered: false, window_expires_at: null } };
+      rerender(
+        <MarketplacePaymentStatusCard
+          order={order}
+          payment={payment}
+          isBuyer
+          adapterMode="locks-paykit"
+          advancePayment={async () => false}
+          onPaymentChanged={() => {}}
+        />,
+      );
+      expect(screen.getByTestId('locks-unavailable-notice')).toHaveTextContent(/no Lock Server is configured/i);
+      expect(screen.queryByRole('button', { name: /Retry registration/i })).not.toBeInTheDocument();
+    });
+
+    it('hides Unlock content and shows an unavailable notice on confirmed Locks orders', async () => {
+      setStoreSeller(storeSeller);
+      vi.mocked(CommerceController.getOrFetchListingIfFound).mockResolvedValue({ digitalLock } as never);
+      locksView.overrides = { correlation: { id: 'c', registered: true, window_expires_at: null } };
+      const payment = createPaymentFixture('confirmed', { adapter: 'locks' });
+      const order = createOrderFixture('paid', { paymentId: payment.id, paymentMethod: null });
+      auth.currentUserPubky = payment.buyerPubky;
+
+      render(
+        <MarketplacePaymentStatusCard
+          order={order}
+          payment={payment}
+          isBuyer
+          adapterMode="locks-paykit"
+          advancePayment={async () => false}
+          onPaymentChanged={() => {}}
+        />,
+      );
+
+      expect(await screen.findByTestId('locks-unavailable-notice')).toHaveTextContent(
+        /Locks digital delivery is unavailable.*no Lock Server is configured/i,
+      );
+      expect(screen.queryByRole('button', { name: /Unlock content/i })).not.toBeInTheDocument();
     });
   });
 });

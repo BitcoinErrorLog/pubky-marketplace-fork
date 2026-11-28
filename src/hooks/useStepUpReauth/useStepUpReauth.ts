@@ -17,7 +17,7 @@ import {
   passportCallbacks,
   startPassportAttempt,
 } from '@/libs/passport/passport-popup';
-import { getPassportOrigin } from '@/libs/runtime-config/runtime-config';
+import { getPassportOrigin, getPassportSignInEnabled } from '@/libs/runtime-config/runtime-config';
 import { requestShopHostAction } from '@/libs/shop-session/bridge';
 import { copyToClipboard } from '@/libs/utils/utils';
 import { AUTH_FLOW_CANCELED_ERROR_NAME } from '@/services/homeserver/error.utils';
@@ -45,8 +45,11 @@ type ActiveFlow = TGenerateAuthUrlResult;
  */
 export function useStepUpReauth(options: UseStepUpReauthOptions = {}): UseStepUpReauthReturn {
   const grantSigner = useGrantSigner();
-  const signer = options.signer ?? marketplaceSignerChoice(grantSigner) ?? (grantSigner === null ? 'ring' : null);
-  const requestsPassport = signer === 'passport';
+  const passportEnabled = getPassportSignInEnabled();
+  const derivedSigner =
+    options.signer ?? marketplaceSignerChoice(grantSigner) ?? (grantSigner === null ? 'ring' : null);
+  const signer = derivedSigner === 'passport' && !passportEnabled ? null : derivedSigner;
+  const requestsPassport = signer === 'passport' && passportEnabled;
   const passportRunRef = useRef<(() => void) | null>(null);
   const [status, setStatus] = useState<StepUpReauthStatus>('idle');
   const [authorizationUrl, setAuthorizationUrl] = useState('');
@@ -94,7 +97,7 @@ export function useStepUpReauth(options: UseStepUpReauthOptions = {}): UseStepUp
     }
     setStatus('starting');
 
-    if (!signer) {
+    if (!signer || (signer === 'passport' && !getPassportSignInEnabled())) {
       setStatus('idle');
       return;
     }
@@ -174,6 +177,7 @@ export function useStepUpReauth(options: UseStepUpReauthOptions = {}): UseStepUp
   }, [detachActiveFlow, removeVisibilityHandler, signer, requestsPassport]);
 
   const startPassport = () => {
+    if (!getPassportSignInEnabled()) return;
     const run = passportRunRef.current;
     passportRunRef.current = null;
     run?.();

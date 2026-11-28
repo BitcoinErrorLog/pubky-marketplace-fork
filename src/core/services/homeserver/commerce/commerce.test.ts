@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HttpMethod } from '@/libs/http/http.types';
 import { HomeserverService } from '@/services/homeserver/homeserver';
-import { CommerceHomeserverService } from './commerce';
+import { CommerceHomeserverService, MAX_COMMERCE_JSON_BYTES } from './commerce';
 
 const URL = `pubky://${'y'.repeat(52)}/pub/pubky.app/marketplace/v1/listings/boots_01`;
 
@@ -10,12 +10,25 @@ describe('CommerceHomeserverService', () => {
     vi.restoreAllMocks();
   });
 
-  it('fetches public JSON through the shared Pubky homeserver service', async () => {
+  it('fetches public JSON through the shared Pubky homeserver service with a byte ceiling', async () => {
     const response = { recordType: 'listing' };
     const request = vi.spyOn(HomeserverService, 'request').mockResolvedValue(response);
 
     await expect(CommerceHomeserverService.fetchJson(URL)).resolves.toEqual(response);
-    expect(request).toHaveBeenCalledWith({ method: HttpMethod.GET, url: URL });
+    expect(request).toHaveBeenCalledWith({
+      method: HttpMethod.GET,
+      url: URL,
+      logUrl: undefined,
+      maxBytes: MAX_COMMERCE_JSON_BYTES,
+    });
+  });
+
+  it('fetches optional public JSON with the commerce byte ceiling', async () => {
+    const result = { found: true as const, json: { recordType: 'shop' } };
+    const getJsonIfFound = vi.spyOn(HomeserverService, 'getJsonIfFound').mockResolvedValue(result);
+
+    await expect(CommerceHomeserverService.fetchJsonIfFound(URL)).resolves.toEqual(result);
+    expect(getJsonIfFound).toHaveBeenCalledWith({ url: URL, maxBytes: MAX_COMMERCE_JSON_BYTES });
   });
 
   it('writes public JSON through the authenticated owner path', async () => {

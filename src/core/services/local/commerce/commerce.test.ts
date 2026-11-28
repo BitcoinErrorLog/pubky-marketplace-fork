@@ -675,6 +675,41 @@ describe('LocalCommerceService', () => {
     expect(await LocalCommerceService.getCartItems(COMMERCE_FIXTURE_BUYER)).toEqual([]);
   });
 
+  it('scopes clearCart to one seller when sellerPubky is provided, keeping hidden sellers and award rows', async () => {
+    const otherSeller = 'z'.repeat(52);
+    const storeListing = createCommerceListingFixture();
+    const otherListing = createCommerceListingFixture({
+      ownerPubky: otherSeller,
+      listingId: 'coat_01',
+    });
+    await LocalCommerceService.upsertListing(storeListing, 'synced');
+    await LocalCommerceService.upsertListing(otherListing, 'synced');
+    const storeListingId = `${COMMERCE_FIXTURE_SELLER}:${storeListing.listingId}`;
+    const otherListingId = `${otherSeller}:${otherListing.listingId}`;
+
+    await LocalCommerceService.upsertCartItem(COMMERCE_FIXTURE_BUYER, storeListingId, 'variant_01', 1, 100);
+    await LocalCommerceService.upsertCartItem(COMMERCE_FIXTURE_BUYER, otherListingId, 'variant_01', 1, 150);
+    await LocalCommerceService.upsertAwardCartItem(
+      COMMERCE_FIXTURE_BUYER,
+      storeListingId,
+      'variant_01',
+      1,
+      'award-store',
+      200,
+      200,
+    );
+
+    await LocalCommerceService.clearCart(COMMERCE_FIXTURE_BUYER, COMMERCE_FIXTURE_SELLER);
+    const remaining = await LocalCommerceService.getCartItems(COMMERCE_FIXTURE_BUYER);
+    expect(remaining).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ listing_id: otherListingId, quantity: 1 }),
+        expect.objectContaining({ listing_id: storeListingId, pricing_source: 'offer', award_id: 'award-store' }),
+      ]),
+    );
+    expect(remaining).toHaveLength(2);
+  });
+
   const watchListingId = `${COMMERCE_FIXTURE_SELLER}:boots_01`;
 
   function watchSnapshotFixture(

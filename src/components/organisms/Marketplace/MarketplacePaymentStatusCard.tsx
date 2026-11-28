@@ -26,6 +26,7 @@ import {
   getPaykitServerApi,
   isDurableCommerceMode,
   isLocksPaykitCommerceMode,
+  isLocksPaymentAvailable,
 } from '@/config/commerce';
 import { CommerceController } from '@/controllers/commerce/commerce';
 import { useBuyerPaykitWallet } from '@/hooks/useBuyerPaykitWallet/useBuyerPaykitWallet';
@@ -201,6 +202,7 @@ export function MarketplacePaymentStatusCard({
   const isSandbox = adapterMode === 'sandbox';
   const isStaging = getDeployEnv() === 'staging';
   const isLocksPaykit = isLocksPaykitCommerceMode(adapterMode);
+  const locksAvailable = isLocksPaymentAvailable(adapterMode);
   const [digitalLock, setDigitalLock] = useState<CommerceDigitalLock | null>(null);
   const [buyerConnection, setBuyerConnection] = useState<{
     owner: string;
@@ -910,7 +912,20 @@ export function MarketplacePaymentStatusCard({
         <SellerPaypalConfirmation order={order} methodPayment={methodPayment} />
       )}
 
-      {isLocksPaykit && isBuyer && isAwaiting && digitalLock && !locks.correlation && (
+      {isLocksPaykit && !locksAvailable && isBuyer && digitalLock && (isAwaiting || visibleStatus === 'confirmed') && (
+        <Typography
+          as="p"
+          role="status"
+          className="flex items-center gap-2 text-sm text-muted-foreground"
+          data-testid="locks-unavailable-notice"
+        >
+          <FileWarning className="size-4 shrink-0" />
+          {visibleStatus === 'confirmed'
+            ? 'Locks digital delivery is unavailable in this store because no Lock Server is configured.'
+            : 'Locks payments are unavailable in this store because no Lock Server is configured.'}
+        </Typography>
+      )}
+      {locksAvailable && isBuyer && isAwaiting && digitalLock && !locks.correlation && (
         <div className="grid gap-2">
           <Typography as="p" className="text-sm text-muted-foreground">
             Paykit delivers the Bitcoin payment request privately to your wallet. This app never holds wallet keys and
@@ -922,7 +937,7 @@ export function MarketplacePaymentStatusCard({
           </Button>
         </div>
       )}
-      {isLocksPaykit && isBuyer && isAwaiting && digitalLock && locks.correlation && !locks.correlation.registered && (
+      {locksAvailable && isBuyer && isAwaiting && digitalLock && locks.correlation && !locks.correlation.registered && (
         <div className="grid gap-2">
           <Typography as="p" className="text-sm text-muted-foreground">
             The payment request didn&rsquo;t finish registering with the marketplace. Retry — the same request is
@@ -938,7 +953,7 @@ export function MarketplacePaymentStatusCard({
           </Button>
         </div>
       )}
-      {isLocksPaykit &&
+      {locksAvailable &&
         isBuyer &&
         isAwaiting &&
         locks.correlation?.registered &&
@@ -998,7 +1013,7 @@ export function MarketplacePaymentStatusCard({
         ))}
 
       {/* Digital delivery after server-side confirmation. */}
-      {isLocksPaykit && isBuyer && visibleStatus === 'confirmed' && locks.correlation && (
+      {locksAvailable && isBuyer && visibleStatus === 'confirmed' && locks.correlation && (
         <div className="grid gap-2 rounded-md bg-brand/10 p-3">
           <div className="flex items-center gap-2 text-sm text-brand">
             <KeyRound className="size-4" />

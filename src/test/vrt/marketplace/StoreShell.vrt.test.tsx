@@ -22,6 +22,7 @@ const BUYER = vi.hoisted(() => 'y'.repeat(52));
 vi.mock('@/config/store-mode', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/store-mode')>()),
   getStoreSeller: () => STORE_SELLER,
+  getStoreState: () => ({ kind: 'claimed', seller: STORE_SELLER, source: 'pinned', claimMode: false }),
   isStoreMode: () => true,
 }));
 

@@ -33,6 +33,10 @@ const scene = vi.hoisted(() => ({
 vi.mock('@/config/store-mode', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/store-mode')>()),
   getStoreSeller: () => scene.storeSeller,
+  getStoreState: () =>
+    scene.storeSeller === null
+      ? { kind: 'off' }
+      : { kind: 'claimed', seller: scene.storeSeller, source: 'pinned', claimMode: false },
   isStoreMode: () => scene.storeSeller !== null,
 }));
 

@@ -102,6 +102,10 @@ const view = vi.hoisted(() => ({
 vi.mock('@/config/store-mode', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/config/store-mode')>()),
   getStoreSeller: () => view.storeSeller,
+  getStoreState: () =>
+    view.storeSeller === null
+      ? { kind: 'off' }
+      : { kind: 'claimed', seller: view.storeSeller, source: 'pinned', claimMode: false },
   isStoreMode: () => view.storeSeller !== null,
 }));
 

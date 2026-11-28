@@ -2268,7 +2268,13 @@ export class CommerceController {
   }
 
   static async commitClearCart(): Promise<void> {
-    await CommerceApplication.commitClearCart(this.getCurrentUserPubky());
+    const storeState = getStoreState();
+    if (storeState.kind === 'off') {
+      await CommerceApplication.commitClearCart(this.getCurrentUserPubky());
+      return;
+    }
+    if (storeState.kind !== 'claimed') return;
+    await CommerceApplication.commitClearCart(this.getCurrentUserPubky(), storeState.seller);
   }
 
   static async getDeliveryAddresses() {
