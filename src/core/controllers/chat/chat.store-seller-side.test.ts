@@ -172,28 +172,28 @@ describe('ChatController one-counterparty and seller-side gating in a store', ()
     setStoreSeller(STORE_SELLER);
     await ChatController.fetchStoreThreadRoles();
 
-    const capturedFilters: ChatOutboxSends[] = [];
+    const capturedFilters = new Map<string, ChatOutboxSends>();
     vi.mocked(ChatApplication.flushOutbox).mockImplementation(async (_me, _signal, options) => {
-      if (options?.sends) capturedFilters.push(options.sends);
+      if (options?.sends) capturedFilters.set('flushOutbox', options.sends);
     });
     vi.mocked(ChatApplication.retryMessage).mockImplementation(async (_me, _id, _signal, options) => {
-      if (options?.sends) capturedFilters.push(options.sends);
+      if (options?.sends) capturedFilters.set('retryMessage', options.sends);
     });
     vi.mocked(ChatApplication.syncConversation).mockImplementation(async (_me, _peer, options) => {
-      if (options.sends) capturedFilters.push(options.sends);
+      if (options.sends) capturedFilters.set('syncConversation', options.sends);
       return { delivered: 0, failed: 0, received: 0 } as never;
     });
     vi.mocked(ChatApplication.syncAll).mockImplementation(async (_me, _reason, _signal, options) => {
-      if (options?.sends) capturedFilters.push(options.sends);
+      if (options?.sends) capturedFilters.set('syncAll', options.sends);
     });
     vi.mocked(ChatApplication.rebuildFromHomeserver).mockImplementation(async (_me, _signal, options) => {
-      if (options?.sends) capturedFilters.push(options.sends);
+      if (options?.sends) capturedFilters.set('rebuildFromHomeserver', options.sends);
     });
     vi.mocked(ChatApplication.seedConversations).mockImplementation(async (_me, _peers, _signal, options) => {
-      if (options?.sends) capturedFilters.push(options.sends);
+      if (options?.sends) capturedFilters.set('seedConversations', options.sends);
     });
     vi.mocked(ChatApplication.handlePing).mockImplementation(async (_me, _ping, _signal, options) => {
-      if (options?.sends) capturedFilters.push(options.sends);
+      if (options?.sends) capturedFilters.set('handlePing', options.sends);
     });
 
     await ChatController.fetchRebuild();
@@ -202,12 +202,32 @@ describe('ChatController one-counterparty and seller-side gating in a store', ()
     await ChatController.fetchConversationUpdates(STORE_SELLER, 'reconcile');
     await ChatController.fetchSeededConversations([STORE_SELLER]);
     await ChatController.commitRetryMessage('queued-msg-1');
-    await ChatController.handleInboxPings([
-      { sender: STORE_SELLER, slot: 'chat/v0/ping', revision: 1, payload: { v: 1, kind: 'message', file: 'm1' } },
+    const handledPings = await ChatController.handleInboxPings([
+      {
+        sender: STORE_SELLER,
+        slot: `chat-${'f'.repeat(32)}`,
+        revision: 1,
+        payload: JSON.stringify({
+          v: 0,
+          t: 'chat',
+          folder: 'a'.repeat(32),
+          file: '1700000000000-01234567.json',
+        }),
+      },
     ] as never);
 
-    expect(capturedFilters.length).toBeGreaterThanOrEqual(7);
-    for (const sends of capturedFilters) {
+    expect(handledPings).toHaveLength(1);
+    expect(ChatApplication.handlePing).toHaveBeenCalledTimes(1);
+    expect([...capturedFilters.keys()].sort()).toEqual([
+      'flushOutbox',
+      'handlePing',
+      'rebuildFromHomeserver',
+      'retryMessage',
+      'seedConversations',
+      'syncAll',
+      'syncConversation',
+    ]);
+    for (const sends of capturedFilters.values()) {
       expect(await sends({ peer_pubky: STORE_SELLER, context: { orderId: 'order-bought' } })).toBe(true);
       expect(await sends({ peer_pubky: OTHER_SELLER, context: { orderId: 'order-bought-other' } })).toBe(false);
       expect(await sends({ peer_pubky: FRIEND, context: null })).toBe(false);

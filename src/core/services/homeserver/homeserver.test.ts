@@ -1872,6 +1872,72 @@ describe('HomeserverService', () => {
         ).resolves.toEqual({ found: false, tooLarge: true });
         expect(cancel).toHaveBeenCalledTimes(1);
       });
+
+      it('cancels declared-oversized and chunked-oversized 401 bodies on request and getJsonIfFound while preserving SESSION_EXPIRED', async () => {
+        const makeDeclared401 = () => {
+          const cancel = vi.fn();
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new Uint8Array(32).fill(65));
+            },
+            cancel,
+          });
+          return {
+            response: new Response(stream, { status: 401, headers: { 'content-length': '9999999' } }),
+            cancel,
+          };
+        };
+        const makeChunked401 = () => {
+          const cancel = vi.fn();
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new Uint8Array(12 * 1024).fill(65));
+              controller.enqueue(new Uint8Array(12 * 1024).fill(66));
+            },
+            cancel,
+          });
+          return { response: new Response(stream, { status: 401 }), cancel };
+        };
+
+        for (const make of [makeDeclared401, makeChunked401]) {
+          const reqCase = make();
+          mockState.publicStorageGet.mockResolvedValueOnce(reqCase.response);
+          await expect(
+            HomeserverService.request({
+              method: HttpMethod.GET,
+              url: 'pubky://other/pub/pubky.app/marketplace/v1/listings/huge',
+              maxBytes: 512 * 1024,
+            }),
+          ).rejects.toMatchObject({ code: 'SESSION_EXPIRED', message: 'Session expired' });
+          expect(reqCase.cancel).toHaveBeenCalledTimes(1);
+
+          const foundCase = make();
+          mockState.publicStorageGet.mockResolvedValueOnce(foundCase.response);
+          await expect(
+            HomeserverService.getJsonIfFound({
+              url: 'pubky://other/pub/pubky.app/marketplace/v1/listings/huge',
+              maxBytes: 512 * 1024,
+            }),
+          ).rejects.toMatchObject({ code: 'SESSION_EXPIRED', message: 'Session expired' });
+          expect(foundCase.cancel).toHaveBeenCalledTimes(1);
+        }
+
+        const errCancel = vi.fn();
+        const errStream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(32).fill(65));
+          },
+          cancel: errCancel,
+        });
+        mockState.publicStorageGet.mockResolvedValueOnce(new Response(errStream, { status: 500 }));
+        await expect(
+          HomeserverService.getJsonIfFound({
+            url: 'pubky://other/pub/pubky.app/marketplace/v1/listings/err',
+            maxBytes: 512 * 1024,
+          }),
+        ).rejects.toMatchObject({ category: 'server' });
+        expect(errCancel).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

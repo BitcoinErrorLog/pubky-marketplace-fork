@@ -1043,7 +1043,7 @@ export class HomeserverService {
           )
         : await fetchRequest().catch((error) => handleError({ error, additionalContext: { url: contextUrl, method } }));
 
-    await assertOk({ response, url: contextUrl, operation: 'request' });
+    await boundedHomeserverIo(() => assertOk({ response, url: contextUrl, operation: 'request' }), 'requestBody');
 
     return method === HttpMethod.GET
       ? ((await boundedHomeserverIo(
